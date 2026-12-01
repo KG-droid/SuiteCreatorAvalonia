@@ -14,7 +14,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.PowerShell.5.ReferenceAssemblies" Version="1.1.0" />
-		<PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.13" />
+		<PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>
