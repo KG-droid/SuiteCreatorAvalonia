@@ -202,22 +202,25 @@ namespace SuiteOperations.Events
                 else
                 {
                     _log.WriteLog($"Copying all the files from {sourcePath} to {destinationPath}");
-                    Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories)
-                        .ToList()
-                        .ForEach(file =>
-                        {
-                            string destFile = Path.Combine(destinationPath, Path.GetFileName(file));
-                            _log.WriteLog($"Copying file: {file} to {destFile}");
-                            if (!Directory.Exists(destinationPath))
-                            {
-                                _log.WriteLog($"Destination Directory does not exist, creating now..");
-                                Directory.CreateDirectory(destinationPath);
-                            }
-                            File.Copy(file, destFile, ReplaceExisting);
-                        });
+                    CopyDirectoryContents(sourcePath, destinationPath);
                 }
             }, $"copy '{sourcePath}' to '{destinationPath}'");
             ApplyPermissions(destinationPath);
+        }
+
+        private void CopyDirectoryContents(string sourceDir, string destinationDir)
+        {
+            Directory.CreateDirectory(destinationDir);
+            foreach (string subDir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                Directory.CreateDirectory(Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, subDir)));
+            }
+            foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                string destFile = Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, file));
+                _log.WriteLog($"Copying file: {file} to {destFile}");
+                File.Copy(file, destFile, ReplaceExisting);
+            }
         }
 
         private void CreateFolder()
@@ -485,6 +488,13 @@ namespace SuiteOperations.Events
 
         private void DeployTo(string sourcePath, string destinationPath)
         {
+            if (FileSysIOType != FileSysIOType.File)
+            {
+                // The deployed folder lands inside the destination as its own folder, matching what Reverse() removes
+                if (string.IsNullOrWhiteSpace(TargetsName))
+                    throw new InvalidOperationException("Deploying a folder requires TargetsName (the original folder name)");
+                destinationPath = Path.Combine(destinationPath, TargetsName);
+            }
             ExecuteWithFileLockRetry(() =>
             {
                 if (FileSysIOType == FileSysIOType.File)
@@ -506,19 +516,7 @@ namespace SuiteOperations.Events
                 else
                 {
                     _log.WriteLog($"Deploying all the files from {sourcePath} to {destinationPath}");
-                    Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories)
-                        .ToList()
-                        .ForEach(file =>
-                        {
-                            string destFile = Path.Combine(destinationPath, Path.GetFileName(file));
-                            _log.WriteLog($"Deploying file: {file} to {destFile}");
-                            if (!Directory.Exists(destinationPath))
-                            {
-                                _log.WriteLog($"Destination Directory does not exist, creating now..");
-                                Directory.CreateDirectory(destinationPath);
-                            }
-                            File.Copy(file, destFile, ReplaceExisting);
-                        });
+                    CopyDirectoryContents(sourcePath, destinationPath);
                 }
             }, $"deploy '{sourcePath}' to '{destinationPath}'");
             ApplyPermissions(destinationPath);
