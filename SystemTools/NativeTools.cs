@@ -168,6 +168,10 @@ namespace SuiteTools
             if (process == null)
                 throw new InvalidOperationException("Failed to start RoboCopy process.");
 
+            // Drain both streams while robocopy runs; otherwise a large file list fills the pipe and it blocks forever.
+            var stdOutTask = process.StandardOutput.ReadToEndAsync();
+            var stdErrTask = process.StandardError.ReadToEndAsync();
+
             using var cancellationRegistration = cancellationToken.Register(() =>
             {
                 try
@@ -220,6 +224,9 @@ namespace SuiteTools
                 progressTask?.Wait();
             }
 
+            string output = stdOutTask.GetAwaiter().GetResult();
+            string error = stdErrTask.GetAwaiter().GetResult();
+
             cancellationToken.ThrowIfCancellationRequested();
 
             if (onBytesCopied != null)
@@ -229,8 +236,6 @@ namespace SuiteTools
 
             if (process.ExitCode > 7)
             {
-                var error = process.StandardError.ReadToEnd();
-                var output = process.StandardOutput.ReadToEnd();
                 throw new InvalidOperationException($"RoboCopy did not copy all files successfully. Exit code: {process.ExitCode}. Output: {output}. Error: {error}");
             }
         }
