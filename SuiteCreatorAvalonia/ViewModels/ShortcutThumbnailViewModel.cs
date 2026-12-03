@@ -610,14 +610,14 @@ namespace SuiteCreatorAvalonia.ViewModels
             }
             else
             {
-                if (!Regex.IsMatch(textBox.Text, @"^www\."))
+                // Only add a scheme when none was given; never inject "www." since
+                // many hosts (e.g. https://neo.ubs) don't use it.
+                string text = textBox.Text.Trim();
+                if (!Regex.IsMatch(text, @"^[a-zA-Z][a-zA-Z0-9+.\-]*://"))
                 {
-                    textBox.Text = $"www.{textBox.Text}";
+                    text = $"https://{text}";
                 }
-                if (Regex.IsMatch(textBox.Text, @"^www\."))
-                {
-                    textBox.Text = $"https://{textBox.Text}";
-                }
+                textBox.Text = text;
             }
         }
 
