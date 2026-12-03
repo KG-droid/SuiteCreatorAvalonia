@@ -310,6 +310,21 @@ namespace SuiteExecutor
                 }
             }
 
+            // Shortcut events (a manually chosen icon file is bundled into the event's folder)
+            if (_suiteConfig.ShortcutEvents != null && _action != SuiteAction.Removal)
+            {
+                foreach (ShortcutExecEvent shortcut in _suiteConfig.ShortcutEvents)
+                {
+                    if (shortcut.ShortAction == ShortcutAction.Create && shortcut.IsManualIcon && shortcut.IsPathIcon
+                        && !string.IsNullOrWhiteSpace(shortcut.IconPath) && !Path.IsPathRooted(shortcut.IconPath))
+                    {
+                        string iconFile = Path.Combine(_suiteRootDir, "Shortcut", shortcut.Id.ToString(), shortcut.IconPath);
+                        shortcut.IconPath = iconFile;
+                        _log.WriteLog($"Resolved shortcut icon file: {iconFile}", "PathResolution", Log.Severity.Info);
+                    }
+                }
+            }
+
             // Registry events. A non-permanent Import event gets reversed into a value removal on a Removal
             // run (see Registry.Reverse()/RegExecEvent.RemoveValuesFromImportedRegFile), which still needs
             // the original .reg file's contents - so resolve it then too, from the uninstall media's own

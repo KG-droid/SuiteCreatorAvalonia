@@ -53,35 +53,67 @@ namespace SuiteOperations.Events
             {
                 throw new Exception("Shortcut Name or Target is missing.");
             }
+            string? iconPath = StageIcon();
             foreach (ShortcutPlacement placement in PlacementList)
             {
                 string shortcutPath = GetShortcutPath(placement);
+                Directory.CreateDirectory(Path.GetDirectoryName(shortcutPath)!);
+                if (File.Exists(shortcutPath))
+                {
+                    _log.WriteLog($"Shortcut '{Name}' already exists at {shortcutPath}; overwriting.", nameof(ShortcutExecEvent), Log.Severity.Warning);
+                }
                 if (ShortcutType == SuiteCreatorAvalonia.Enums.ShortcutType.Web)
                 {
-                    CreateWebShortcut(shortcutPath);
+                    CreateWebShortcut(shortcutPath, iconPath);
                 }
                 else
                 {
-                    CreateShortcutWithShellLink(shortcutPath);
+                    CreateShortcutWithShellLink(shortcutPath, iconPath);
                 }
                 _log.WriteLog($"Created shortcut '{Name}' at {shortcutPath}", nameof(ShortcutExecEvent));
             }
         }
 
-        private void CreateWebShortcut(string shortcutPath)
+        // Icons picked by path are bundled into the suite (relative to the suite root) and resolved to the
+        // extracted copy by the executor. That folder is temporary, so copy the icon somewhere persistent
+        // for the shortcut to keep pointing at.
+        private string? StageIcon()
         {
-            string content = $"[InternetShortcut]\r\nURL={Target!.ToString()}\r\n";
-            if (!string.IsNullOrWhiteSpace(IconPath))
-                content += $"IconFile={IconPath}\r\nIconIndex={IconIndex}\r\n";
-            File.WriteAllText(shortcutPath, content, System.Text.Encoding.UTF8);
+            if (string.IsNullOrWhiteSpace(IconPath)) return null;
+            if (!IsManualIcon || !IsPathIcon) return IconPath;
+            if (!File.Exists(IconPath))
+            {
+                _log.WriteLog($"Icon file for shortcut '{Name}' not found at {IconPath}; creating shortcut without a custom icon.", nameof(ShortcutExecEvent), Log.Severity.Warning);
+                return null;
+            }
+            string iconDir = GetStagedIconDirectory();
+            Directory.CreateDirectory(iconDir);
+            string stagedPath = Path.Combine(iconDir, Path.GetFileName(IconPath));
+            File.Copy(IconPath, stagedPath, true);
+            return stagedPath;
         }
 
-        private unsafe void CreateShortcutWithShellLink(string shortcutPath)
+        private string GetStagedIconDirectory()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SuiteShortcutIcons", Id.ToString());
+        }
+
+        private void CreateWebShortcut(string shortcutPath, string? iconPath)
+        {
+            // OriginalString keeps the URL exactly as entered (Uri.ToString() unescapes and normalises it).
+            string url = Target!.IsAbsoluteUri ? Target.OriginalString : Target.ToString();
+            string content = $"[InternetShortcut]\r\nURL={url}\r\n";
+            if (!string.IsNullOrWhiteSpace(iconPath))
+                content += $"IconFile={iconPath}\r\nIconIndex={IconIndex}\r\n";
+            // No BOM: some INI readers don't expect one before the [InternetShortcut] header.
+            File.WriteAllText(shortcutPath, content, new System.Text.UTF8Encoding(false));
+        }
+
+        private unsafe void CreateShortcutWithShellLink(string shortcutPath, string? iconPath)
         {
             string targetPath = Target!.LocalPath;
             string? arguments = string.IsNullOrWhiteSpace(Arguments) ? null : Arguments;
             string? workingDirectory = string.IsNullOrWhiteSpace(WorkingDIR?.LocalPath) ? null : WorkingDIR.LocalPath;
-            string? iconPath = string.IsNullOrWhiteSpace(IconPath) ? null : IconPath;
 
             int initializeResult = NativeComMethods.CoInitializeEx(IntPtr.Zero, NativeComMethods.COINIT_APARTMENTTHREADED);
             bool shouldUninitialize = initializeResult >= 0 && initializeResult != NativeComMethods.RPC_E_CHANGED_MODE;
@@ -255,10 +287,26 @@ namespace SuiteOperations.Events
                 }
                 else
                 {
-                    _log.WriteLog($"Shortcut '{Name}' not found at {shortcutPath}", nameof(ShortcutExecEvent), Log.Severity.Error);
-                    throw new FileNotFoundException($"Shortcut '{Name}' not found at {shortcutPath}", shortcutPath);
+                    // Already gone is the desired end state of a delete, so don't fail the event.
+                    _log.WriteLog($"Shortcut '{Name}' not found at {shortcutPath}; nothing to delete.", nameof(ShortcutExecEvent), Log.Severity.Warning);
                 }
             }
+            try
+            {
+                string iconDir = GetStagedIconDirectory();
+                if (Directory.Exists(iconDir)) Directory.Delete(iconDir, true);
+            }
+            catch (Exception ex)
+            {
+                _log.WriteLog($"Could not remove staged icon for shortcut '{Name}': {ex.Message}", nameof(ShortcutExecEvent), Log.Severity.Warning);
+            }
+        }
+
+        private static string SanitizeFileName(string name)
+        {
+            char[] invalid = Path.GetInvalidFileNameChars();
+            string cleaned = new string(name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
+            return string.IsNullOrWhiteSpace(cleaned) ? "Shortcut" : cleaned;
         }
 
         private string GetShortcutPath(ShortcutPlacement placement)
@@ -270,14 +318,14 @@ namespace SuiteOperations.Events
                     ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
                     : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
                 ShortcutPlacement.StartMenu => isUser
-                    ? Environment.GetFolderPath(Environment.SpecialFolder.StartMenu)
-                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.Programs)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
                 _ => isUser
                     ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
                     : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
             };
             string extension = ShortcutType == SuiteCreatorAvalonia.Enums.ShortcutType.Web ? ".url" : ".lnk";
-            return Path.Combine(folder, $"{Name}{extension}");
+            return Path.Combine(folder, $"{SanitizeFileName(Name!)}{extension}");
         }
     }
 }

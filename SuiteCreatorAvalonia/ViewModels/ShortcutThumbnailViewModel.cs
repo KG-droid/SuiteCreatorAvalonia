@@ -610,15 +610,16 @@ namespace SuiteCreatorAvalonia.ViewModels
             }
             else
             {
-                // Only add a scheme when none was given; never inject "www." since
-                // many hosts (e.g. https://neo.ubs) don't use it.
-                string text = textBox.Text.Trim();
-                if (!Regex.IsMatch(text, @"^[a-zA-Z][a-zA-Z0-9+.\-]*://"))
-                {
-                    text = $"https://{text}";
-                }
-                textBox.Text = text;
+                textBox.Text = NormalizeWebTarget(textBox.Text);
             }
+        }
+
+        // Only add a scheme when none was given; never inject "www." since
+        // many hosts (e.g. https://neo.ubs) don't use it.
+        private static string NormalizeWebTarget(string text)
+        {
+            text = text.Trim();
+            return Regex.IsMatch(text, @"^[a-zA-Z][a-zA-Z0-9+.\-]*://") ? text : $"https://{text}";
         }
 
         private void ValidateWorkingDIR(TextBox textBox)
@@ -684,7 +685,9 @@ namespace SuiteCreatorAvalonia.ViewModels
             }
             LinkedShortcutEvent.ShortAction = ShortAction;
             LinkedShortcutEvent.ShortcutType = ShortType;
-            LinkedShortcutEvent.Target = Uri.TryCreate(Target, UriKind.Absolute, out var targetResult) ? targetResult : null;
+            string? targetText = ShortType == ShortcutType.Web && !string.IsNullOrWhiteSpace(Target) ? NormalizeWebTarget(Target) : Target;
+            // An unparseable target stays null so the build validation reports it instead of failing on the target machine.
+            LinkedShortcutEvent.Target = Uri.TryCreate(targetText, UriKind.Absolute, out var targetResult) ? targetResult : null;
             LinkedShortcutEvent.Arguments = Arguments;
             LinkedShortcutEvent.Name = Name;
             LinkedShortcutEvent.PlacementList = shortPlacementsList;
