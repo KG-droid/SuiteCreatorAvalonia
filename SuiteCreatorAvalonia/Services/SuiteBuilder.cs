@@ -459,7 +459,8 @@ namespace SuiteCreatorAvalonia.Services
                 IsManualIcon = shortcut.IsManualIcon,
                 IsPathIcon = shortcut.IsPathIcon,
                 IconIndex = shortcut.IconIndex,
-                IconPath = shortcut.IconPath,
+                // A manually chosen icon file is bundled into the suite, so only keep its file name (not this machine's path).
+                IconPath = HasBundledShortcutIcon(shortcut) ? Path.GetFileName(shortcut.IconPath) : shortcut.IconPath,
                 Schedules = shortcut.Schedules.Select(s => s).ToList(),
                 IsPermanent = shortcut.IsPermanent,
             }).ToList();
@@ -622,6 +623,22 @@ namespace SuiteCreatorAvalonia.Services
                             cancellationToken.ThrowIfCancellationRequested();
                             File.Copy(fontFile, Path.Combine(fileDir, Path.GetFileName(fontFile)), true);
                         }
+                    }
+                }
+
+                // Shortcut icon files
+                Report("Copying shortcut icon files");
+                foreach (Shortcut shortcutEvent in _suiteCoreManager.GetShortcutEvents())
+                {
+                    if (HasBundledShortcutIcon(shortcutEvent))
+                    {
+                        if (!File.Exists(shortcutEvent.IconPath))
+                        {
+                            throw new FileNotFoundException($"Icon file for shortcut '{shortcutEvent.Name}' not found at path '{shortcutEvent.IconPath}'");
+                        }
+                        string fileDir = Path.Combine(tempRoot, "Shortcut", shortcutEvent.Id.ToString());
+                        Directory.CreateDirectory(fileDir);
+                        File.Copy(shortcutEvent.IconPath!, Path.Combine(fileDir, Path.GetFileName(shortcutEvent.IconPath)!), true);
                     }
                 }
 
@@ -1388,6 +1405,15 @@ namespace SuiteCreatorAvalonia.Services
             allEvents.AddRange(_suiteCoreManager.GetServiceClosureEvents());
             allEvents.AddRange(_suiteCoreManager.GetShortcutEvents());
             return allEvents;
+        }
+
+        private static bool HasBundledShortcutIcon(Shortcut shortcut)
+        {
+            return shortcut.ShortAction == Enums.ShortcutAction.Create
+                && shortcut.IsManualIcon
+                && shortcut.IsPathIcon
+                && !string.IsNullOrWhiteSpace(shortcut.IconPath)
+                && Path.IsPathRooted(shortcut.IconPath);
         }
 
         private static long GetPackagesTotalBytes(List<PackageBase> packages)

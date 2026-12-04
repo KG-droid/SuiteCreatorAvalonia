@@ -78,6 +78,10 @@ namespace SuiteCreatorAvalonia.Models.Events
             {
                 return "Context must be specified for Shortcut event.";
             }
+            if (ShortAction == ShortcutAction.Create && Target == null)
+            {
+                return "A valid Target must be specified for Shortcut event (for web shortcuts include the full URL, e.g. https://example.com; for programs use a full path).";
+            }
             return null;
         }
 
