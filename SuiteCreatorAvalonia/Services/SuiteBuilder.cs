@@ -400,17 +400,18 @@ namespace SuiteCreatorAvalonia.Services
                 OverridePermissions = file.OverridePermissions,
                 Permissions = file.Permissions?.Select(p => p.Clone()).ToList(),
                 Schedules = file.Schedules.Select(s => s).ToList(),
+                // Folder pickers return a trailing separator, which would make GetFileName return an empty name
                 TargetsName = file.SourcePath != null ?
-                    Path.GetFileName(
+                    Path.GetFileName(Path.TrimEndingDirectorySeparator(
                         string.Join(
                             "", file.SourcePath.Select(s => s.GetValue())
                         )
-                    ) :
-                    Path.GetFileName(
+                    )) :
+                    Path.GetFileName(Path.TrimEndingDirectorySeparator(
                         string.Join(
                             "", file.DestinationPath.Select(s => s.GetValue())
                         )
-                    ),
+                    )),
                 IsPermanent = file.IsPermanent,
 
             }).ToList();
@@ -537,6 +538,7 @@ namespace SuiteCreatorAvalonia.Services
             string saveFileName = Path.GetFileNameWithoutExtension(savePath);
             string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             string buildDir = Path.Combine(saveDir, $"{saveFileName}-Build");
+            string? zipPath = null;
             Report("Initializing");
             try
             {
@@ -927,7 +929,7 @@ namespace SuiteCreatorAvalonia.Services
                 {
                     Report("Compressing suite files");
                     string zipGuid = Guid.NewGuid().ToString();
-                    string zipPath = Path.Combine(Path.GetTempPath(), $"{zipGuid}.zip");
+                    zipPath = Path.Combine(Path.GetTempPath(), $"{zipGuid}.zip");
                     CreateZipWithProgress(tempRoot, zipPath, CompressionLevel.Fastest, stage, progress, cancellationToken);
                     if (Directory.Exists(buildDir))
                     {
@@ -965,6 +967,15 @@ namespace SuiteCreatorAvalonia.Services
                 catch (Exception cleanupEx)
                 {
                     AppLog.Warning($"Failed to clean up build temp folder: {tempRoot}, error: {cleanupEx.Message}", "SuiteBuilder");
+                }
+                try
+                {
+                    if (zipPath != null && File.Exists(zipPath))
+                        File.Delete(zipPath);
+                }
+                catch (Exception cleanupEx)
+                {
+                    AppLog.Warning($"Failed to clean up temp zip: {zipPath}, error: {cleanupEx.Message}", "SuiteBuilder");
                 }
                 if (ex is OperationCanceledException)
                 {

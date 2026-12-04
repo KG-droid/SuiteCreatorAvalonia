@@ -392,7 +392,8 @@ namespace SuiteExecutor
                         else
                         {
                             path = Path.Combine(_suiteRootDir, "File", file.Id.ToString());
-                            FindFirstFileInDirectory(path); // Just to verify the directory exists and has files, since for directories we need the path not a specific file
+                            if (!Directory.Exists(path) || !Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())
+                                throw new FileNotFoundException($"Could not find any files within directory: {path}");
                             file.SourcePath = new List<VariableText> { new LiteralText(path) };
                         }
                         _log.WriteLog($"Resolved deploy source directory: {path}", "PathResolution", Log.Severity.Info);

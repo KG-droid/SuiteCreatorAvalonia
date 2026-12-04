@@ -61,6 +61,14 @@ namespace SuiteTools
                 return $"\"{value.Trim()}\"";
             }
 
+            // A trailing backslash before the closing quote (e.g. "C:\Folder\") escapes the quote and merges
+            // the source and destination into one argument, so double any trailing backslashes.
+            static string QuotePath(string path)
+            {
+                int trailing = path.Length - path.TrimEnd('\\').Length;
+                return $"\"{path}{new string('\\', trailing)}\"";
+            }
+
             static string BuildExcludeFlags(IEnumerable<string>? dirs, IEnumerable<string>? files)
             {
                 List<string>? parts = null;
@@ -120,7 +128,7 @@ namespace SuiteTools
                 {
                     Directory.CreateDirectory(destination);
                 }
-                args = $"\"{sourceDir}\" \"{destination}\" \"{fileName}\" {copyFlags}";
+                args = $"{QuotePath(sourceDir)} {QuotePath(destination)} \"{fileName}\" {copyFlags}";
             }
             else if (Directory.Exists(source))
             {
@@ -133,13 +141,13 @@ namespace SuiteTools
                 }
                 if (!copyDirectoryItself)
                 {
-                    args = $"\"{src}\" \"{dest}\" {copyFlags}";
+                    args = $"{QuotePath(src)} {QuotePath(dest)} {copyFlags}";
                 }
                 else
                 {
                     var parent = Path.GetDirectoryName(src.TrimEnd(Path.DirectorySeparatorChar))!;
                     var dirName = Path.GetFileName(src.TrimEnd(Path.DirectorySeparatorChar));
-                    args = $"\"{parent}\" \"{dest}\" \"{dirName}\" {copyFlags}";
+                    args = $"{QuotePath(parent)} {QuotePath(dest)} \"{dirName}\" {copyFlags}";
                 }
             }
             else
@@ -159,6 +167,10 @@ namespace SuiteTools
             using var process = Process.Start(psi);
             if (process == null)
                 throw new InvalidOperationException("Failed to start RoboCopy process.");
+
+            // Drain both streams while robocopy runs; otherwise a large file list fills the pipe and it blocks forever.
+            var stdOutTask = process.StandardOutput.ReadToEndAsync();
+            var stdErrTask = process.StandardError.ReadToEndAsync();
 
             using var cancellationRegistration = cancellationToken.Register(() =>
             {
@@ -212,6 +224,9 @@ namespace SuiteTools
                 progressTask?.Wait();
             }
 
+            string output = stdOutTask.GetAwaiter().GetResult();
+            string error = stdErrTask.GetAwaiter().GetResult();
+
             cancellationToken.ThrowIfCancellationRequested();
 
             if (onBytesCopied != null)
@@ -221,8 +236,6 @@ namespace SuiteTools
 
             if (process.ExitCode > 7)
             {
-                var error = process.StandardError.ReadToEnd();
-                var output = process.StandardOutput.ReadToEnd();
                 throw new InvalidOperationException($"RoboCopy did not copy all files successfully. Exit code: {process.ExitCode}. Output: {output}. Error: {error}");
             }
         }

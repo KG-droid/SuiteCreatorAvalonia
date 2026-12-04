@@ -91,6 +91,17 @@ namespace SuiteCreatorAvalonia.Models.Events
                     {
                         return $"Font folder: {FontPath}, does not contain any font files ({string.Join(", ", FontExtensions)})";
                     }
+                    // Fonts install into the Fonts folder by file name, so same-named files in different subfolders would overwrite each other
+                    List<string> duplicateNames = Directory.EnumerateFiles(FontPath, "*", SearchOption.AllDirectories)
+                        .Where(IsFontFile)
+                        .GroupBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                        .Where(g => g.Count() > 1)
+                        .Select(g => g.Key)
+                        .ToList();
+                    if (duplicateNames.Count > 0)
+                    {
+                        return $"Font folder: {FontPath}, contains more than one font file with the same name ({string.Join(", ", duplicateNames)}). Only one can be installed, so remove or rename the duplicates.";
+                    }
                 }
                 else
                 {
