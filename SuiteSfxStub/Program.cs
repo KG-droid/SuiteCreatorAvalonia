@@ -13,6 +13,11 @@ internal static class Program
     private const int Magic = unchecked((int)0x53554632); // 'SUF2'
     private const int LegacyMagic = unchecked((int)0x53554658); // 'SUFX'
     private const int SidecarMagic = unchecked((int)0x53554633); // 'SUF3'
+
+    // Win32 ERROR_DISK_FULL ("There is not enough space on the disk"). This is what msiexec itself passes
+    // through when an install runs out of space, so Intune/SCCM report it as a recognisable failure code
+    // rather than a generic 1/1603.
+    private const int DiskFullExitCode = 112;
     private static readonly string _installedExecutorDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SuiteExecutor");
 
     // The suite always extracts to a fixed, admin-only location under %windir%. This is deliberately
@@ -92,6 +97,15 @@ internal static class Program
                 }
                 else
                 {
+                    // Fail fast with a clear exit code if the extract drive can't hold the suite, rather than
+                    // half-extracting several GB and dying with a generic IO error.
+                    if (!HasEnoughDiskSpaceToExtract(archive, extractRoot, out long neededBytes, out long availableBytes))
+                    {
+                        Console.Error.WriteLine($"Error: Not enough free disk space to extract the suite to '{extractRoot}'. " +
+                            $"About {neededBytes / (1024 * 1024)} MB is needed but only {availableBytes / (1024 * 1024)} MB is available.");
+                        return DiskFullExitCode;
+                    }
+
                     Directory.CreateDirectory(extractRoot);
                     HardenSuiteDirectory(extractRoot);
 
@@ -219,6 +233,13 @@ internal static class Program
                 return proc.ExitCode;
             }
         }
+        catch (IOException ex) when (IsDiskFull(ex))
+        {
+            // The up-front estimate can still be beaten (other writers, quotas), so map a mid-extraction
+            // disk-full to the same exit code.
+            Console.Error.WriteLine($"Suite stub ran out of disk space, error: {ex.Message}");
+            return DiskFullExitCode;
+        }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Suite stub failed, error: {ex.Message}");
@@ -271,6 +292,41 @@ internal static class Program
                     }
                 }
             }
+        }
+    }
+
+    // ERROR_HANDLE_DISK_FULL (39) / ERROR_DISK_FULL (112) as HRESULTs.
+    private static bool IsDiskFull(IOException ex)
+    {
+        int code = ex.HResult & 0xFFFF;
+        return (ex.HResult & unchecked((int)0xFFFF0000)) == unchecked((int)0x80070000) && (code == 39 || code == 112);
+    }
+
+    // Compares the suite's uncompressed size against the free space on the extract drive. Space already held
+    // by a previous extraction of this suite is reusable since extraction overwrites it. If the free space
+    // can't be determined, don't block the run.
+    private static bool HasEnoughDiskSpaceToExtract(ZipArchive archive, string extractRoot, out long neededBytes, out long availableBytes)
+    {
+        neededBytes = 0;
+        availableBytes = long.MaxValue;
+        try
+        {
+            long uncompressed = archive.Entries.Sum(e => e.Length);
+            neededBytes = uncompressed + 256L * 1024 * 1024 + uncompressed / 20;
+
+            long existing = 0;
+            if (Directory.Exists(extractRoot))
+                existing = new DirectoryInfo(extractRoot).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+
+            string? root = Path.GetPathRoot(extractRoot);
+            if (string.IsNullOrWhiteSpace(root))
+                return true;
+            availableBytes = new DriveInfo(root).AvailableFreeSpace + existing;
+            return availableBytes >= neededBytes;
+        }
+        catch
+        {
+            return true;
         }
     }
 
