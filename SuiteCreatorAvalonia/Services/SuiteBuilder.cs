@@ -400,17 +400,18 @@ namespace SuiteCreatorAvalonia.Services
                 OverridePermissions = file.OverridePermissions,
                 Permissions = file.Permissions?.Select(p => p.Clone()).ToList(),
                 Schedules = file.Schedules.Select(s => s).ToList(),
+                // Folder pickers return a trailing separator, which would make GetFileName return an empty name
                 TargetsName = file.SourcePath != null ?
-                    Path.GetFileName(
+                    Path.GetFileName(Path.TrimEndingDirectorySeparator(
                         string.Join(
                             "", file.SourcePath.Select(s => s.GetValue())
                         )
-                    ) :
-                    Path.GetFileName(
+                    )) :
+                    Path.GetFileName(Path.TrimEndingDirectorySeparator(
                         string.Join(
                             "", file.DestinationPath.Select(s => s.GetValue())
                         )
-                    ),
+                    )),
                 IsPermanent = file.IsPermanent,
 
             }).ToList();
@@ -458,7 +459,8 @@ namespace SuiteCreatorAvalonia.Services
                 IsManualIcon = shortcut.IsManualIcon,
                 IsPathIcon = shortcut.IsPathIcon,
                 IconIndex = shortcut.IconIndex,
-                IconPath = shortcut.IconPath,
+                // A manually chosen icon file is bundled into the suite, so only keep its file name (not this machine's path).
+                IconPath = HasBundledShortcutIcon(shortcut) ? Path.GetFileName(shortcut.IconPath) : shortcut.IconPath,
                 Schedules = shortcut.Schedules.Select(s => s).ToList(),
                 IsPermanent = shortcut.IsPermanent,
             }).ToList();
@@ -536,6 +538,7 @@ namespace SuiteCreatorAvalonia.Services
             string saveFileName = Path.GetFileNameWithoutExtension(savePath);
             string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             string buildDir = Path.Combine(saveDir, $"{saveFileName}-Build");
+            string? zipPath = null;
             Report("Initializing");
             try
             {
@@ -624,6 +627,22 @@ namespace SuiteCreatorAvalonia.Services
                             cancellationToken.ThrowIfCancellationRequested();
                             File.Copy(fontFile, Path.Combine(fileDir, Path.GetFileName(fontFile)), true);
                         }
+                    }
+                }
+
+                // Shortcut icon files
+                Report("Copying shortcut icon files");
+                foreach (Shortcut shortcutEvent in _suiteCoreManager.GetShortcutEvents())
+                {
+                    if (HasBundledShortcutIcon(shortcutEvent))
+                    {
+                        if (!File.Exists(shortcutEvent.IconPath))
+                        {
+                            throw new FileNotFoundException($"Icon file for shortcut '{shortcutEvent.Name}' not found at path '{shortcutEvent.IconPath}'");
+                        }
+                        string fileDir = Path.Combine(tempRoot, "Shortcut", shortcutEvent.Id.ToString());
+                        Directory.CreateDirectory(fileDir);
+                        File.Copy(shortcutEvent.IconPath!, Path.Combine(fileDir, Path.GetFileName(shortcutEvent.IconPath)!), true);
                     }
                 }
 
@@ -954,6 +973,15 @@ namespace SuiteCreatorAvalonia.Services
                 catch (Exception cleanupEx)
                 {
                     AppLog.Warning($"Failed to clean up build temp folder: {tempRoot}, error: {cleanupEx.Message}", "SuiteBuilder");
+                }
+                try
+                {
+                    if (zipPath != null && File.Exists(zipPath))
+                        File.Delete(zipPath);
+                }
+                catch (Exception cleanupEx)
+                {
+                    AppLog.Warning($"Failed to clean up temp zip: {zipPath}, error: {cleanupEx.Message}", "SuiteBuilder");
                 }
                 if (ex is OperationCanceledException)
                 {
@@ -1463,6 +1491,15 @@ namespace SuiteCreatorAvalonia.Services
             allEvents.AddRange(_suiteCoreManager.GetServiceClosureEvents());
             allEvents.AddRange(_suiteCoreManager.GetShortcutEvents());
             return allEvents;
+        }
+
+        private static bool HasBundledShortcutIcon(Shortcut shortcut)
+        {
+            return shortcut.ShortAction == Enums.ShortcutAction.Create
+                && shortcut.IsManualIcon
+                && shortcut.IsPathIcon
+                && !string.IsNullOrWhiteSpace(shortcut.IconPath)
+                && Path.IsPathRooted(shortcut.IconPath);
         }
 
         private static long GetPackagesTotalBytes(List<PackageBase> packages)
