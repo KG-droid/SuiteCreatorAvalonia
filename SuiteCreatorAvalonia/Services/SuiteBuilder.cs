@@ -933,7 +933,7 @@ namespace SuiteCreatorAvalonia.Services
                 {
                     Report("Compressing suite files");
                     string zipGuid = Guid.NewGuid().ToString();
-                    string zipPath = Path.Combine(Path.GetTempPath(), $"{zipGuid}.zip");
+                    zipPath = Path.Combine(Path.GetTempPath(), $"{zipGuid}.zip");
                     // Suites are mostly installers/packages that are already compressed, so deflating them costs a lot
                     // of build time for almost no size saving. Store the entries as-is.
                     CreateZipWithProgress(tempRoot, zipPath, CompressionLevel.NoCompression, stage, progress, cancellationToken);
