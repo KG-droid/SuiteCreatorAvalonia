@@ -13,7 +13,7 @@ Instead of hand-rolling a wrapper script per app, you build the suite visually: 
 ## What you can bundle into a suite
 
 - **Packages** — MSI, MSIX, or any other installer executable, run in order, each with its own install/uninstall behaviour.
-- **Files & Folders** — deploy files to the device, placed during install, removed on uninstall, or left permanently.
+- **Files & Folders** — deploy files to the device, placed during install, removed on uninstall, or left permanently. You can also create folders, or delete a folder only if it's empty.
 - **Registry** — create registry keys and values, with control over whether they're removed on uninstall.
 - **Environment** — set environment variables (e.g. extend `PATH`) with install/uninstall scope.
 - **Executables** — run extra setup utilities or commands the built-in event types don't cover.
@@ -30,6 +30,8 @@ Instead of hand-rolling a wrapper script per app, you build the suite visually: 
 ## Building a suite
 
 The **Build** page turns your configuration into a real deployable: fill in the manufacturer, product name and version, choose behaviour options (retry on failure, fail-safe recovery task, cache handling, etc.), then press **Build** to produce a single executable plus a detection rule for your deployment tool of choice.
+
+Windows can't run an exe much over 4 GB, so for suites larger than about 3.5 GB the build writes the payload to a `.suitedata` file next to the exe. Deploy both files together, in the same folder, without renaming the data file. The build also checks for enough free disk space before it starts.
 
 | Files & Folders | Registry |
 |---|---|

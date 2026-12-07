@@ -125,8 +125,8 @@
       </div>
       <div class="card" data-feature="certificates" tabindex="0">
         <div class="icon">🛡️</div>
-        <h3>Certificates &amp; Drivers</h3>
-        <p>Install certificates into a chosen store, or install/remove Windows drivers from an <code>.inf</code>.</p>
+        <h3>Certificates, Drivers &amp; Fonts</h3>
+        <p>Install certificates into a chosen store, and install or remove Windows drivers and fonts.</p>
         <span class="expand-hint">Click to expand →</span>
       </div>
       <div class="card" data-feature="closures" tabindex="0">
@@ -208,7 +208,7 @@
     <div class="grid grid-strip">
       <div class="card">
         <h3>One exe, any deployment tool</h3>
-        <p>Suite Creator produces a single executable plus a detection rule — push it out with Intune, SCCM, PDQ, or anything else that runs an .exe.</p>
+        <p>Suite Creator produces a single executable (plus a data file for very large suites) and a detection rule — push it out with Intune, SCCM, PDQ, or anything else that runs an .exe.</p>
       </div>
       <div class="card">
         <h3>End-user aware</h3>
@@ -344,12 +344,12 @@
     packages: {
       icon: '📦',
       title: 'Packages',
-      body: 'Bundle any number of MSI, MSIX, or plain EXE installers into a single suite. Each package runs in the order you set, with its own install command, uninstall command, and success/failure handling — so a multi-app rollout still behaves like one deployment and one detection rule.'
+      body: 'Bundle any number of MSI, MSIX, or plain EXE installers into a single suite. Each package runs in the order you set, with its own install command, uninstall command, and success/failure handling — so a multi-app rollout still behaves like one deployment and one detection rule. Large suites are supported too: past about 3.5 GB the payload is written to a .suitedata file that ships alongside the exe.'
     },
     files: {
       icon: '📁',
       title: 'Files & Folders',
-      body: 'Copy files and folders to the device as part of the suite. Choose whether each one is placed only during install, removed again on uninstall, or left behind permanently — useful for shared configs, licence files, or data that shouldn\'t vanish when the suite is removed.'
+      body: 'Copy files and folders to the device as part of the suite, create empty folders, or delete folders only when they are empty. Choose whether each one is placed only during install, removed again on uninstall, or left behind permanently — useful for shared configs, licence files, or data that shouldn\'t vanish when the suite is removed.'
     },
     registry: {
       icon: '🗝️',
@@ -374,8 +374,8 @@
     },
     certificates: {
       icon: '🛡️',
-      title: 'Certificates & Drivers',
-      body: 'Install certificates into whichever certificate store you choose, with automatic removal on uninstall, and install or remove Windows drivers directly from an .inf — no separate driver deployment package required.'
+      title: 'Certificates, Drivers & Fonts',
+      body: 'Install certificates into whichever certificate store you choose, with automatic removal on uninstall, install Windows drivers from an .inf or remove them from the driver store, and install a font file or a whole folder of fonts for all users, or remove fonts by file name.'
     },
     closures: {
       icon: '✋',
