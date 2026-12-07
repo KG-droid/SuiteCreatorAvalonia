@@ -1,8 +1,11 @@
 ﻿using Logger;
+using Microsoft.Win32;
 using SuiteCreatorAvalonia.Enums;
 using SuiteCreatorAvalonia.Models.Events;
 using System.Runtime.InteropServices;
 using Environment = System.Environment;
+using Registry = Microsoft.Win32.Registry;
+using UserProfile = SuiteTools.UserTools.UserExtensions.UserProfile;
 
 namespace SuiteOperations.Events
 {
@@ -54,9 +57,8 @@ namespace SuiteOperations.Events
                 throw new Exception("Shortcut Name or Target is missing.");
             }
             string? iconPath = StageIcon();
-            foreach (ShortcutPlacement placement in PlacementList)
+            ForEachShortcutPath(shortcutPath =>
             {
-                string shortcutPath = GetShortcutPath(placement);
                 Directory.CreateDirectory(Path.GetDirectoryName(shortcutPath)!);
                 if (File.Exists(shortcutPath))
                 {
@@ -71,7 +73,7 @@ namespace SuiteOperations.Events
                     CreateShortcutWithShellLink(shortcutPath, iconPath);
                 }
                 _log.WriteLog($"Created shortcut '{Name}' at {shortcutPath}", nameof(ShortcutExecEvent));
-            }
+            });
         }
 
         // Icons picked by path are bundled into the suite (relative to the suite root) and resolved to the
@@ -277,9 +279,8 @@ namespace SuiteOperations.Events
                 _log.WriteLog("Shortcut Name is missing.", nameof(ShortcutExecEvent), Log.Severity.Error);
                 throw new InvalidOperationException("Shortcut Name is missing.");
             }
-            foreach (ShortcutPlacement placement in PlacementList)
+            ForEachShortcutPath(shortcutPath =>
             {
-                string shortcutPath = GetShortcutPath(placement);
                 if (File.Exists(shortcutPath))
                 {
                     File.Delete(shortcutPath);
@@ -290,7 +291,7 @@ namespace SuiteOperations.Events
                     // Already gone is the desired end state of a delete, so don't fail the event.
                     _log.WriteLog($"Shortcut '{Name}' not found at {shortcutPath}; nothing to delete.", nameof(ShortcutExecEvent), Log.Severity.Warning);
                 }
-            }
+            });
             try
             {
                 string iconDir = GetStagedIconDirectory();
@@ -309,23 +310,67 @@ namespace SuiteOperations.Events
             return string.IsNullOrWhiteSpace(cleaned) ? "Shortcut" : cleaned;
         }
 
-        private string GetShortcutPath(ShortcutPlacement placement)
+        // A user context shortcut goes to every human user plus the Default profile, as SuiteExecutor's own
+        // account (normally SYSTEM) has no Desktop of its own. Only fails if every real user failed.
+        private void ForEachShortcutPath(Action<string> action)
         {
-            bool isUser = Context == Contexts.User;
-            string folder = placement switch
-            {
-                ShortcutPlacement.Desktop => isUser
-                    ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
-                ShortcutPlacement.StartMenu => isUser
-                    ? Environment.GetFolderPath(Environment.SpecialFolder.Programs)
-                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
-                _ => isUser
-                    ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
-            };
             string extension = ShortcutType == SuiteCreatorAvalonia.Enums.ShortcutType.Web ? ".url" : ".lnk";
-            return Path.Combine(folder, $"{SanitizeFileName(Name!)}{extension}");
+            string fileName = $"{SanitizeFileName(Name!)}{extension}";
+
+            if (Context != Contexts.User)
+            {
+                foreach (ShortcutPlacement placement in PlacementList!)
+                {
+                    string folder = Environment.GetFolderPath(placement == ShortcutPlacement.StartMenu
+                        ? Environment.SpecialFolder.CommonPrograms
+                        : Environment.SpecialFolder.CommonDesktopDirectory);
+                    action(Path.Combine(folder, fileName));
+                }
+                return;
+            }
+
+            List<UserProfile> users = new SuiteTools.UserTools.UserExtensions().GetHumanUserAccountInfo() ?? new();
+            List<string> errors = new();
+            foreach (UserProfile profile in users.Append(GetDefaultProfile()))
+            {
+                try
+                {
+                    foreach (ShortcutPlacement placement in PlacementList!)
+                    {
+                        action(Path.Combine(GetUserFolder(profile, placement), fileName));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.WriteLog($"Shortcut '{Name}' failed for user {profile.Sid}: {ex.Message}", nameof(ShortcutExecEvent), Log.Severity.Warning);
+                    if (users.Contains(profile)) errors.Add($"{profile.Sid}: {ex.Message}");
+                }
+            }
+            if (users.Count > 0 && errors.Count == users.Count)
+            {
+                throw new InvalidOperationException($"Shortcut '{Name}' failed for every user. {string.Join("; ", errors)}");
+            }
+        }
+
+        private static UserProfile GetDefaultProfile()
+        {
+            using RegistryKey? profileList = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
+            string path = profileList?.GetValue("Default") as string ?? @"%SystemDrive%\Users\Default";
+            return new UserProfile { Sid = "Default", LocalPath = Environment.ExpandEnvironmentVariables(path) };
+        }
+
+        // Desktop is often redirected (e.g. OneDrive), which a logged on user's hive records. Users who
+        // aren't logged on have no hive loaded, so they get the standard location.
+        private static string GetUserFolder(UserProfile profile, ShortcutPlacement placement)
+        {
+            bool isStartMenu = placement == ShortcutPlacement.StartMenu;
+            using RegistryKey? shellFolders = Registry.Users.OpenSubKey($@"{profile.Sid}\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+            if (shellFolders?.GetValue(isStartMenu ? "Programs" : "Desktop", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string configured
+                && !string.IsNullOrWhiteSpace(configured))
+            {
+                return Environment.ExpandEnvironmentVariables(configured.Replace("%USERPROFILE%", profile.LocalPath, StringComparison.OrdinalIgnoreCase));
+            }
+            return Path.Combine(profile.LocalPath, isStartMenu ? @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs" : "Desktop");
         }
     }
 }

@@ -943,7 +943,7 @@ namespace SuiteTools
 
                 public string GetSpecialFolder(Environment.SpecialFolder specialFolder)
                 {
-                    string fullSysPath = Environment.GetFolderPath(specialFolder);
+                    string fullSysPath = Environment.GetFolderPath(specialFolder, Environment.SpecialFolderOption.DoNotVerify);
                     string currentUserProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     if (!fullSysPath.StartsWith(currentUserProfile, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Special folder '{specialFolder}' ({fullSysPath}) is not located under the current profile ({currentUserProfile}); its path cannot be mapped to another user's profile.");

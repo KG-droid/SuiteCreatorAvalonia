@@ -96,7 +96,8 @@ namespace SuiteOperations.Events
             SpecialDIR? specialDIR = varPath?.OfType<SpecialDIR>().FirstOrDefault();
             if (specialDIR == null) return null;
 
-            string parsedSpecial = Environment.GetFolderPath((Environment.SpecialFolder)specialDIR.Value);
+            // DoNotVerify: SYSTEM has no Desktop etc. on disk, and the default option returns "" for those
+            string parsedSpecial = Environment.GetFolderPath((Environment.SpecialFolder)specialDIR.Value, Environment.SpecialFolderOption.DoNotVerify);
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             return parsedSpecial.StartsWith(userProfile, StringComparison.OrdinalIgnoreCase) ? specialDIR : null;
         }
