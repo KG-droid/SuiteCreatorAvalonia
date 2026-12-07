@@ -539,6 +539,10 @@ namespace SuiteCreatorAvalonia.Services
             Report("Initializing");
             try
             {
+                Report("Checking available disk space");
+                EnsureEnoughDiskSpace(packages, fileEvents, tempRoot, buildDir);
+                Report("Initializing");
+
                 if (Directory.Exists(tempRoot))
                 {
                     Directory.Delete(tempRoot, true);
@@ -911,7 +915,9 @@ namespace SuiteCreatorAvalonia.Services
                     Report("Compressing suite files");
                     string zipGuid = Guid.NewGuid().ToString();
                     string zipPath = Path.Combine(Path.GetTempPath(), $"{zipGuid}.zip");
-                    CreateZipWithProgress(tempRoot, zipPath, CompressionLevel.Fastest, stage, progress, cancellationToken);
+                    // Suites are mostly installers/packages that are already compressed, so deflating them costs a lot
+                    // of build time for almost no size saving. Store the entries as-is.
+                    CreateZipWithProgress(tempRoot, zipPath, CompressionLevel.NoCompression, stage, progress, cancellationToken);
                     if (Directory.Exists(buildDir))
                     {
                         Directory.Delete(buildDir, true);
@@ -921,7 +927,7 @@ namespace SuiteCreatorAvalonia.Services
                     File.Move(zipPath, finalZipPath, true);
                     Report("Creating self-extracting bootstrapper");
                     var sfxPath = Path.Combine(buildDir, $"{projectName}.exe");
-                    CreateSelfExtractingBootstrapper(finalZipPath, sfxPath);
+                    CreateSelfExtractingBootstrapper(finalZipPath, sfxPath, stage, progress, cancellationToken);
                     try { File.Delete(finalZipPath); }
                     catch (Exception zipEx)
                     {
@@ -979,6 +985,86 @@ namespace SuiteCreatorAvalonia.Services
                 }
             }
             File.SetLastWriteTimeUtc(destFilePath, File.GetLastWriteTimeUtc(sourceFilePath));
+        }
+
+        // The build stages every file into a temp folder, zips that, then writes the exe (and possibly a data
+        // file) to the build folder, so a big suite needs several times its own size free. Check up front and
+        // fail with a clear message rather than part-way through with a generic IO error.
+        private void EnsureEnoughDiskSpace(List<PackageBase> packages, List<FileSysIO> fileEvents, string tempRoot, string buildDir)
+        {
+            long suiteBytes = GetPackagesTotalBytes(packages);
+            foreach (FileSysIO fe in fileEvents.Where(fe => fe.Action == Enums.FileSysIOAction.Deploy))
+            {
+                try
+                {
+                    string? source = GetVarPathAsString(fe.SourcePath);
+                    if (!string.IsNullOrWhiteSpace(source))
+                        suiteBytes += NativeTools.GetPathSizeOnDisk(source);
+                }
+                catch { /* an unreadable source is reported by the copy stage itself */ }
+            }
+            try
+            {
+                string execDir = Path.Combine(AppContext.BaseDirectory, "SuiteExec");
+                if (Directory.Exists(execDir))
+                    suiteBytes += NativeTools.GetPathSizeOnDisk(execDir);
+            }
+            catch { }
+
+            if (suiteBytes <= 0)
+                return;
+
+            // Suite is staged in temp (S) and zipped (S, uncompressed). Then the zip is moved/copied into the
+            // build folder and the exe is written there (S more). On a single drive the peak is all three;
+            // across two drives, temp holds stage + zip and the build drive holds zip + exe.
+            string? tempRootDrive = Path.GetPathRoot(Path.GetFullPath(tempRoot));
+            string? buildRootDrive = Path.GetPathRoot(Path.GetFullPath(buildDir));
+            bool sameDrive = string.Equals(tempRootDrive, buildRootDrive, StringComparison.OrdinalIgnoreCase);
+
+            long margin = 256L * 1024 * 1024 + suiteBytes / 20;
+            var needs = new List<(string Drive, long Needed, string What)>();
+            if (sameDrive)
+                needs.Add((tempRootDrive!, suiteBytes * 3 + margin, "temporary files, the compressed suite and the built exe"));
+            else
+            {
+                needs.Add((tempRootDrive!, suiteBytes * 2 + margin, "temporary files and the compressed suite"));
+                needs.Add((buildRootDrive!, suiteBytes * 2 + margin, "the compressed suite and the built exe"));
+            }
+
+            // The previous build folder is deleted before the new one is written, so its space is reusable.
+            long existingBuildBytes = 0;
+            try { if (Directory.Exists(buildDir)) existingBuildBytes = NativeTools.GetPathSizeOnDisk(buildDir); } catch { }
+
+            foreach (var (drive, needed, what) in needs)
+            {
+                long available;
+                try
+                {
+                    available = new DriveInfo(drive).AvailableFreeSpace;
+                }
+                catch
+                {
+                    continue; // e.g. a network path we can't query; don't block the build on it
+                }
+                if (string.Equals(drive, buildRootDrive, StringComparison.OrdinalIgnoreCase))
+                    available += existingBuildBytes;
+
+                if (available < needed)
+                {
+                    throw new IOException(
+                        $"Not enough free disk space on {drive} to build this suite. It needs about {FormatBytes(needed)} for {what}, " +
+                        $"but only {FormatBytes(available)} is available. Free up space or move the project and try again.");
+                }
+            }
+        }
+
+        private static string FormatBytes(long bytes)
+        {
+            string[] units = { "B", "KB", "MB", "GB", "TB" };
+            double v = bytes;
+            int i = 0;
+            while (v >= 1024 && i < units.Length - 1) { v /= 1024; i++; }
+            return $"{v:0.#} {units[i]}";
         }
 
         private static void CreateZipWithProgress(string sourceDir, string destinationZipPath, CompressionLevel compressionLevel, string stage, IProgress<BuildProgress>? progress, CancellationToken cancellationToken = default)
@@ -1554,7 +1640,7 @@ namespace SuiteCreatorAvalonia.Services
 
         // Throws on any failure so the build reports it rather than finishing with no exe. A partially written
         // exe is removed so it can't be mistaken for a good one.
-        private static void CreateSelfExtractingBootstrapper(string suiteZipPath, string outputExePath)
+        private static void CreateSelfExtractingBootstrapper(string suiteZipPath, string outputExePath, string stage, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 throw new PlatformNotSupportedException("The suite exe can only be built on Windows.");
@@ -1575,7 +1661,7 @@ namespace SuiteCreatorAvalonia.Services
                 long zipLength = new FileInfo(suiteZipPath).Length;
                 if (stubLength + zipLength + SfxTrailerSize <= MaxEmbeddedExeBytes)
                 {
-                    expectedLength = CreateSfxFromStubAndZip(stubExe, suiteZipPath, outputExePath);
+                    expectedLength = CreateSfxFromStubAndZip(stubExe, suiteZipPath, outputExePath, stage, progress, cancellationToken);
                 }
                 else
                 {
@@ -1648,7 +1734,7 @@ namespace SuiteCreatorAvalonia.Services
         // [zipBytes...][int64 zipLength][int32 magic 'SUF2']
         // The zip is streamed in, so the suite size isn't limited by memory or by a 32-bit length.
         // Returns the expected total length of the finished exe.
-        private static long CreateSfxFromStubAndZip(string stubExePath, string suiteZipPath, string outputExePath)
+        private static long CreateSfxFromStubAndZip(string stubExePath, string suiteZipPath, string outputExePath, string stage, IProgress<BuildProgress>? progress, CancellationToken cancellationToken)
         {
             const int magic = unchecked((int)0x53554632); // 'SUF2'
 
@@ -1666,7 +1752,25 @@ namespace SuiteCreatorAvalonia.Services
                 using (var zipFs = new FileStream(suiteZipPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024))
                 {
                     zipLength = zipFs.Length;
-                    zipFs.CopyTo(outFs, 1024 * 1024);
+                    // Copy ourselves (rather than CopyTo) so a multi-GB suite shows progress and can be cancelled.
+                    byte[] buffer = new byte[1024 * 1024];
+                    long copied = 0;
+                    long lastReported = 0;
+                    const long reportEveryBytes = 8L * 1024 * 1024;
+                    progress?.Report(new BuildProgress(stage, 0));
+                    int read;
+                    while ((read = zipFs.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        outFs.Write(buffer, 0, read);
+                        copied += read;
+                        if (zipLength > 0 && copied - lastReported >= reportEveryBytes)
+                        {
+                            lastReported = copied;
+                            progress?.Report(new BuildProgress(stage, (double)copied / zipLength * 100.0));
+                        }
+                    }
+                    progress?.Report(new BuildProgress(stage, 100));
                 }
 
                 using (var bw = new BinaryWriter(outFs, System.Text.Encoding.UTF8, leaveOpen: true))
