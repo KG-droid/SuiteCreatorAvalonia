@@ -12,6 +12,7 @@ internal static class Program
 {
     private const int Magic = unchecked((int)0x53554632); // 'SUF2'
     private const int LegacyMagic = unchecked((int)0x53554658); // 'SUFX'
+    private const int SidecarMagic = unchecked((int)0x53554633); // 'SUF3'
     private static readonly string _installedExecutorDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SuiteExecutor");
 
     // The suite always extracts to a fixed, admin-only location under %windir%. This is deliberately
@@ -63,9 +64,11 @@ internal static class Program
         {
             // Read the appended zip payload in place (no temp staging) so we can determine the suite
             // identity before committing anything to disk.
-            using (FileStream exeFs = new FileStream(selfPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            // The payload is normally appended to this exe, but suites too large for a Windows exe (~4GB) keep it
+            // in a sidecar file next to the exe instead; LocatePayload tells us which file to read.
+            (string payloadPath, long zipStart, long zipLength) = LocatePayload(selfPath);
+            using (FileStream exeFs = new FileStream(payloadPath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                (long zipStart, long zipLength) = LocatePayload(exeFs);
                 using BoundedStream payloadStream = new BoundedStream(exeFs, zipStart, zipLength);
                 using ZipArchive archive = new ZipArchive(payloadStream, ZipArchiveMode.Read, leaveOpen: true);
 
@@ -299,10 +302,14 @@ internal static class Program
 
     // Payload format (appended to the end of the exe):
     //   current: [zipBytes...][int64 zipLength][int32 magic 'SUF2']
+    //   sidecar: [utf8 fileName][int32 fileNameByteCount][int64 zipLength][int32 magic 'SUF3']
+    //            (no zip in the exe; the zip is the whole of the named file beside the exe — used when the
+    //            suite is too big for an exe, since Windows won't run an exe over ~4GB)
     //   legacy:  [zipBytes...][int32 zipLength][int32 magic 'SUFX']  (limited to 2GB payloads)
-    // Returns the byte range of the embedded zip within the exe so it can be read/extracted in place.
-    private static (long zipStart, long zipLength) LocatePayload(FileStream fs)
+    // Returns the file holding the zip and its byte range so it can be read/extracted in place.
+    private static (string payloadPath, long zipStart, long zipLength) LocatePayload(string exePath)
     {
+        using FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (fs.Length < 8)
             throw new InvalidDataException("Invalid SFX file.");
 
@@ -320,6 +327,29 @@ internal static class Program
             zipLength = br.ReadInt64();
             trailerSize = 12;
         }
+        else if (magic == SidecarMagic)
+        {
+            if (fs.Length < 16)
+                throw new InvalidDataException("Invalid SFX file.");
+            fs.Seek(-16, SeekOrigin.End);
+            int nameLength = br.ReadInt32();
+            long declaredLength = br.ReadInt64();
+            if (nameLength <= 0 || nameLength > 1024 || nameLength > fs.Length - 16)
+                throw new InvalidDataException("Invalid payload file name.");
+            fs.Seek(-16 - nameLength, SeekOrigin.End);
+            string name = System.Text.Encoding.UTF8.GetString(br.ReadBytes(nameLength));
+            // Only a plain file name, so a tampered exe can't point at some other location.
+            if (name != Path.GetFileName(name))
+                throw new InvalidDataException("Invalid payload file name.");
+
+            string sidecarPath = Path.Combine(Path.GetDirectoryName(exePath)!, name);
+            if (!File.Exists(sidecarPath))
+                throw new FileNotFoundException($"This suite's data file '{name}' was not found next to the exe. Keep it in the same folder as the exe.", sidecarPath);
+            long sidecarLength = new FileInfo(sidecarPath).Length;
+            if (declaredLength <= 0 || sidecarLength != declaredLength)
+                throw new InvalidDataException($"The suite data file '{name}' is incomplete or doesn't match this exe ({sidecarLength} of {declaredLength} bytes).");
+            return (sidecarPath, 0, declaredLength);
+        }
         else if (magic == LegacyMagic)
         {
             fs.Seek(-8, SeekOrigin.End);
@@ -334,8 +364,7 @@ internal static class Program
         if (zipLength <= 0 || zipLength > fs.Length - trailerSize)
             throw new InvalidDataException("Invalid payload length.");
 
-        long zipStart = fs.Length - trailerSize - zipLength;
-        return (zipStart, zipLength);
+        return (exePath, fs.Length - trailerSize - zipLength, zipLength);
     }
 
     // Read-only, seekable view over a fixed byte window of an underlying stream. Lets a ZipArchive read

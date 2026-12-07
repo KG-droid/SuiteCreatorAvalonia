@@ -1569,7 +1569,21 @@ namespace SuiteCreatorAvalonia.Services
 
             try
             {
-                long expectedLength = CreateSfxFromStubAndZip(stubExe, suiteZipPath, outputExePath);
+                long expectedLength;
+                string? sidecarPath = null;
+                long stubLength = new FileInfo(stubExe).Length;
+                long zipLength = new FileInfo(suiteZipPath).Length;
+                if (stubLength + zipLength + SfxTrailerSize <= MaxEmbeddedExeBytes)
+                {
+                    expectedLength = CreateSfxFromStubAndZip(stubExe, suiteZipPath, outputExePath);
+                }
+                else
+                {
+                    // Windows refuses to run an exe over ~4GB ("This app can't run on your PC"), so the payload
+                    // goes in a data file next to the exe instead of being appended to it.
+                    sidecarPath = outputExePath + SidecarExtension;
+                    expectedLength = CreateSidecarSfx(stubExe, suiteZipPath, outputExePath, sidecarPath);
+                }
 
                 // Antivirus can quarantine or truncate a freshly written exe, so confirm what's on disk is complete.
                 var written = new FileInfo(outputExePath);
@@ -1577,12 +1591,57 @@ namespace SuiteCreatorAvalonia.Services
                     throw new IOException($"The suite exe was removed after it was created (possibly by antivirus software): {outputExePath}");
                 if (written.Length != expectedLength)
                     throw new IOException($"The suite exe is incomplete ({written.Length} of {expectedLength} bytes): {outputExePath}");
+                if (sidecarPath != null)
+                {
+                    var data = new FileInfo(sidecarPath);
+                    if (!data.Exists || data.Length != zipLength)
+                        throw new IOException($"The suite data file is missing or incomplete: {sidecarPath}");
+                }
             }
             catch
             {
                 try { File.Delete(outputExePath); } catch { }
+                try { File.Delete(outputExePath + SidecarExtension); } catch { }
                 throw;
             }
+        }
+
+        // Windows can't run an exe larger than ~4GB (2^32 bytes). Stay safely under that for the embedded form.
+        private const long MaxEmbeddedExeBytes = 3_500_000_000L;
+        private const long SfxTrailerSize = sizeof(long) + sizeof(int);
+        private const string SidecarExtension = ".suitedata";
+
+        // Sidecar payload format. The exe is [stub][utf8 dataFileName][int32 nameByteCount][int64 zipLength][int32 magic 'SUF3']
+        // and the zip lives, whole, in dataFileName beside it (the zip is moved there, not copied).
+        // Returns the expected total length of the finished exe.
+        private static long CreateSidecarSfx(string stubExePath, string suiteZipPath, string outputExePath, string sidecarPath)
+        {
+            const int magic = unchecked((int)0x53554633); // 'SUF3'
+
+            Directory.CreateDirectory(Path.GetDirectoryName(outputExePath)!);
+            long zipLength = new FileInfo(suiteZipPath).Length;
+            byte[] nameBytes = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(sidecarPath));
+
+            long stubLength;
+            using (var outFs = new FileStream(outputExePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                using (var stubFs = new FileStream(stubExePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    stubLength = stubFs.Length;
+                    stubFs.CopyTo(outFs);
+                }
+                using (var bw = new BinaryWriter(outFs, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    bw.Write(nameBytes);
+                    bw.Write(nameBytes.Length);
+                    bw.Write(zipLength);
+                    bw.Write(magic);
+                }
+                outFs.Flush(true);
+            }
+
+            File.Move(suiteZipPath, sidecarPath, true);
+            return stubLength + nameBytes.Length + sizeof(int) + sizeof(long) + sizeof(int);
         }
 
         // Payload format (appended to the end of the exe):

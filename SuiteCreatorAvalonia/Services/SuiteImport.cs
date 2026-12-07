@@ -25,16 +25,20 @@ namespace SuiteCreatorAvalonia.Services
     public static class SuiteImport
     {
         private const int SfxMagic = unchecked((int)0x53554632); // 'SUF2' — matches SuiteSfxStub
+        private const int SidecarSfxMagic = unchecked((int)0x53554633); // 'SUF3' — payload in a data file beside the exe
         private const int LegacySfxMagic = unchecked((int)0x53554658); // 'SUFX' — older builds, 2GB payload limit
         private const string SuiteConfigFileName = "SuiteConfig.scfg";
 
         /// <summary>
         /// Validates the SFX trailer ([zipBytes][int64 zipLength][int32 magic 'SUF2'], or the legacy
         /// [zipBytes][int32 zipLength][int32 magic 'SUFX']) and returns where the embedded zip payload
-        /// starts and how long it is, without reading the payload itself.
+        /// starts and how long it is, without reading the payload itself. Suites too big for an exe use a
+        /// sidecar trailer ([utf8 fileName][int32 nameByteCount][int64 zipLength][int32 magic 'SUF3']) whose zip
+        /// is the whole of a data file beside the exe; in that case the returned path is that data file.
         /// </summary>
-        private static (long ZipStart, long ZipLength) LocateZipPayload(FileStream fs)
+        private static (string PayloadPath, long ZipStart, long ZipLength) LocateZipPayload(string exePath)
         {
+            using FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             const string notSuiteMsg = "The selected file does not contain a valid Suite payload. Make sure you select a Suite exe created by SuiteCreator.";
             if (fs.Length < 8)
                 throw new InvalidDataException("The selected file does not appear to be a valid Suite exe.");
@@ -53,6 +57,27 @@ namespace SuiteCreatorAvalonia.Services
                 zipLength = br.ReadInt64();
                 trailerSize = 12;
             }
+            else if (magic == SidecarSfxMagic)
+            {
+                if (fs.Length < 16)
+                    throw new InvalidDataException(notSuiteMsg);
+                fs.Seek(-16, SeekOrigin.End);
+                int nameLength = br.ReadInt32();
+                long declaredLength = br.ReadInt64();
+                if (nameLength <= 0 || nameLength > 1024 || nameLength > fs.Length - 16)
+                    throw new InvalidDataException(notSuiteMsg);
+                fs.Seek(-16 - nameLength, SeekOrigin.End);
+                string name = System.Text.Encoding.UTF8.GetString(br.ReadBytes(nameLength));
+                if (name != Path.GetFileName(name))
+                    throw new InvalidDataException(notSuiteMsg);
+
+                string sidecarPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(exePath))!, name);
+                if (!File.Exists(sidecarPath))
+                    throw new FileNotFoundException($"This suite's data file '{name}' was not found next to the exe. Keep it in the same folder as the exe.", sidecarPath);
+                if (declaredLength <= 0 || new FileInfo(sidecarPath).Length != declaredLength)
+                    throw new InvalidDataException($"The suite data file '{name}' is incomplete or doesn't match the exe.");
+                return (sidecarPath, 0, declaredLength);
+            }
             else if (magic == LegacySfxMagic)
             {
                 fs.Seek(-8, SeekOrigin.End);
@@ -67,13 +92,13 @@ namespace SuiteCreatorAvalonia.Services
             if (zipLength <= 0 || zipLength > fs.Length - trailerSize)
                 throw new InvalidDataException("The Suite exe payload length is invalid.");
 
-            return (fs.Length - trailerSize - zipLength, zipLength);
+            return (exePath, fs.Length - trailerSize - zipLength, zipLength);
         }
 
         private static void ExtractZipPayload(string exePath, string outputZipPath)
         {
-            using FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            (long zipStart, long zipLength) = LocateZipPayload(fs);
+            (string payloadPath, long zipStart, long zipLength) = LocateZipPayload(exePath);
+            using FileStream fs = new FileStream(payloadPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             fs.Seek(zipStart, SeekOrigin.Begin);
 
             Directory.CreateDirectory(Path.GetDirectoryName(outputZipPath)!);
@@ -127,8 +152,8 @@ namespace SuiteCreatorAvalonia.Services
 
             return await Task.Run(() =>
             {
-                using FileStream fs = new FileStream(suiteExePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                (long zipStart, long zipLength) = LocateZipPayload(fs);
+                (string payloadPath, long zipStart, long zipLength) = LocateZipPayload(suiteExePath);
+                using FileStream fs = new FileStream(payloadPath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
                 // A seekable window over just the zip bytes lets ZipArchive read the central directory
                 // and the one entry we want, rather than copying the whole (potentially huge) payload.
