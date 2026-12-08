@@ -458,9 +458,9 @@ namespace SuiteCreatorAvalonia.Services
                 WorkingDIR = shortcut.WorkingDIR,
                 IsManualIcon = shortcut.IsManualIcon,
                 IsPathIcon = shortcut.IsPathIcon,
-                IconIndex = shortcut.IconIndex,
+                IconIndex = shortcut.IsManualIcon && !shortcut.IsPathIcon ? shortcut.IconIndex : 0,
                 // A manually chosen icon file is bundled into the suite, so only keep its file name (not this machine's path).
-                IconPath = HasBundledShortcutIcon(shortcut) ? Path.GetFileName(shortcut.IconPath) : shortcut.IconPath,
+                IconPath = HasBundledShortcutIcon(shortcut) ? Path.GetFileName(shortcut.IconPath) : null,
                 Schedules = shortcut.Schedules.Select(s => s).ToList(),
                 IsPermanent = shortcut.IsPermanent,
             }).ToList();

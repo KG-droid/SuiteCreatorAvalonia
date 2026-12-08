@@ -95,9 +95,6 @@ namespace SuiteOperations.Events
             return stagedPath;
         }
 
-        // The editor can leave an index behind from Index mode, which is out of range for a single .ico file.
-        private int EffectiveIconIndex => IsManualIcon && IsPathIcon ? 0 : IconIndex;
-
         private string GetStagedIconDirectory()
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SuiteShortcutIcons", Id.ToString());
@@ -109,7 +106,7 @@ namespace SuiteOperations.Events
             string url = Target!.IsAbsoluteUri ? Target.OriginalString : Target.ToString();
             string content = $"[InternetShortcut]\r\nURL={url}\r\n";
             if (!string.IsNullOrWhiteSpace(iconPath))
-                content += $"IconFile={iconPath}\r\nIconIndex={EffectiveIconIndex}\r\n";
+                content += $"IconFile={iconPath}\r\nIconIndex={IconIndex}\r\n";
             // No BOM: some INI readers don't expect one before the [InternetShortcut] header.
             File.WriteAllText(shortcutPath, content, new System.Text.UTF8Encoding(false));
         }
@@ -163,7 +160,7 @@ namespace SuiteOperations.Events
                 {
                     fixed (char* iconPathPointer = iconPath)
                     {
-                        int setIconLocationResult = shellLinkVTable->SetIconLocation(shellLinkPointer, iconPathPointer, EffectiveIconIndex);
+                        int setIconLocationResult = shellLinkVTable->SetIconLocation(shellLinkPointer, iconPathPointer, IconIndex);
                         ThrowIfFailed(setIconLocationResult, "Setting shortcut icon");
                     }
                 }
