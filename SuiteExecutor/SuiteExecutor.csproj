@@ -13,9 +13,9 @@
 		<Platforms>AnyCPU;x64</Platforms>
 		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
         <ApplicationManifest>app.manifest</ApplicationManifest>
-        <Version>1.0.24</Version>
-        <AssemblyVersion>1.0.24</AssemblyVersion>
-        <FileVersion>1.0.24</FileVersion>
+        <Version>1.0.25</Version>
+        <AssemblyVersion>1.0.25</AssemblyVersion>
+        <FileVersion>1.0.25</FileVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
