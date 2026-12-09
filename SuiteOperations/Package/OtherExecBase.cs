@@ -318,9 +318,18 @@ namespace SuiteOperations.Package
                     CreateNoWindow = true
                 }
             };
-            if (!string.IsNullOrWhiteSpace(workingDir))
+            if (!string.IsNullOrWhiteSpace(workingDir) && Directory.Exists(workingDir))
             {
                 process.StartInfo.WorkingDirectory = workingDir;
+            }
+            else
+            {
+                // The package folder only exists if files were bundled for it (e.g. a removal that just calls an
+                // exe already on the device has none), and a missing working directory makes Process.Start fail
+                // with Win32 error 267. Fall back to the exe's own folder, or leave it as the process default.
+                string? exeDir = Path.IsPathRooted(exec) ? Path.GetDirectoryName(exec) : null;
+                if (!string.IsNullOrWhiteSpace(exeDir) && Directory.Exists(exeDir))
+                    process.StartInfo.WorkingDirectory = exeDir;
             }
 
             process.Start();
