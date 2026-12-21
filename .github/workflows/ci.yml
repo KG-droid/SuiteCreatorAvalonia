@@ -19,8 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Projects target net10; the 11 SDK matches local builds. Package pins (ILCompiler 10.x,
-      # PowerShell.SDK 7.6.x) keep the net10 output correct under either SDK.
+      # Projects target net10; the 11 SDK matches local builds. The ILCompiler 10.x pin keeps
+      # the net10 AOT output correct under either SDK.
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |

@@ -48,7 +48,6 @@
 		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
 		<PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
 		<PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" Condition="'$(Configuration)' == 'Debug'" />
-		<PackageReference Include="System.Security.Cryptography.Xml" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -62,16 +61,13 @@
 			<Output TaskParameter="ExitCode" PropertyName="_SuiteTestsExitCode" />
 			<Output TaskParameter="ConsoleOutput" ItemName="_SuiteTestsOutput" />
 		</Exec>
-		<!-- dotnet test's summary line reads e.g. "Failed!  - Failed:     1, Passed:    21, Skipped:     0, Total:    22, ..." -->
-		<ItemGroup>
-			<_SuiteTestsSummary Include="@(_SuiteTestsOutput)" Condition="$([System.String]::Copy('%(Identity)').Contains('Total:'))" />
-		</ItemGroup>
+		<!-- At normal verbosity dotnet test ends with one count per line: "Total tests: 85", "Passed: 81", "Failed: 1", "Skipped: 4". -->
 		<PropertyGroup>
-			<_SuiteTestsSummaryText>@(_SuiteTestsSummary)</_SuiteTestsSummaryText>
-			<_SuiteTestsFailed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Failed:\s+(\d+)').Groups[1].Value)</_SuiteTestsFailed>
-			<_SuiteTestsPassed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Passed:\s+(\d+)').Groups[1].Value)</_SuiteTestsPassed>
-			<_SuiteTestsSkipped>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Skipped:\s+(\d+)').Groups[1].Value)</_SuiteTestsSkipped>
-			<_SuiteTestsTotal>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Total:\s+(\d+)').Groups[1].Value)</_SuiteTestsTotal>
+			<_SuiteTestsText>@(_SuiteTestsOutput, '&#10;')</_SuiteTestsText>
+			<_SuiteTestsFailed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsText), '(?m)^\s*Failed:\s*(\d+)\s*$').Groups[1].Value)</_SuiteTestsFailed>
+			<_SuiteTestsPassed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsText), '(?m)^\s*Passed:\s*(\d+)\s*$').Groups[1].Value)</_SuiteTestsPassed>
+			<_SuiteTestsSkipped>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsText), '(?m)^\s*Skipped:\s*(\d+)\s*$').Groups[1].Value)</_SuiteTestsSkipped>
+			<_SuiteTestsTotal>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsText), '(?m)^\s*Total tests:\s*(\d+)\s*$').Groups[1].Value)</_SuiteTestsTotal>
 			<_SuiteTestsSkippedNote Condition="'$(_SuiteTestsSkipped)' != '' and '$(_SuiteTestsSkipped)' != '0'">, $(_SuiteTestsSkipped) skipped</_SuiteTestsSkippedNote>
 		</PropertyGroup>
 		<Message Importance="high" Condition="'$(_SuiteTestsExitCode)' == '0'" Text="SuiteCreator.Tests passed ($(_SuiteTestsPassed) of $(_SuiteTestsTotal)$(_SuiteTestsSkippedNote)), continuing publish." />
