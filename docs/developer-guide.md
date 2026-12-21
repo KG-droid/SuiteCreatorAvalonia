@@ -104,7 +104,7 @@ Run the tests with:
 dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj
 ```
 
-Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. A pass prints `SuiteCreator.Tests passed (43 of 44, 1 skipped), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 44), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
+Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. The output lists every test by name with Passed, Failed or Skipped, so it doubles as a list of what is and isn't covered. A pass then prints `SuiteCreator.Tests passed (43 of 44, 1 skipped), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 44), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
 
 The build and import tests call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
 

@@ -58,7 +58,7 @@
 	<!-- A failing test stops the publish. Skip with -p:SkipTestsOnPublish=true. -->
 	<Target Name="RunTestsBeforePublish" BeforeTargets="PrepareForPublish" Condition="'$(SkipTestsOnPublish)' != 'true'">
 		<Message Importance="high" Text="Running SuiteCreator.Tests before publish..." />
-		<Exec Command="dotnet test &quot;$(MSBuildThisFileDirectory)..\SuiteCreator.Tests\SuiteCreator.Tests.csproj&quot; -c $(Configuration) --nologo" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" ConsoleToMSBuild="true">
+		<Exec Command="dotnet test &quot;$(MSBuildThisFileDirectory)..\SuiteCreator.Tests\SuiteCreator.Tests.csproj&quot; -c $(Configuration) --nologo --logger &quot;console;verbosity=normal&quot;" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" ConsoleToMSBuild="true">
 			<Output TaskParameter="ExitCode" PropertyName="_SuiteTestsExitCode" />
 			<Output TaskParameter="ConsoleOutput" ItemName="_SuiteTestsOutput" />
 		</Exec>
