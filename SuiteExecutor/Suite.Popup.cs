@@ -18,7 +18,7 @@ namespace SuiteExecutor
         // These MUST match the exit codes emitted by SuiteUserPopup.exe:
         //   0 Continue, 1 DeviceLocked (session locked), 2 Error (missing config/logo args),
         //   3 Defer (user picked a reminder time, written to stdout), 4 TimerExpired, 5 LogoMissing.
-        private enum PopupExitType
+        internal enum PopupExitType
         {
             Continue = 0,
             DeviceLocked = 1,

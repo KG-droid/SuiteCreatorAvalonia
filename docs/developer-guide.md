@@ -55,7 +55,7 @@ flowchart TD
 | `SystemTools` | Native helpers: robocopy wrapper, PowerShell invocation, environment refresh, native methods | |
 | `UserTools` | Impersonation — launching processes as the logged-in user from an elevated/SYSTEM context | This is how the Executor shows popups in the user's session |
 | `SuiteUITools` | UI helpers (image loading, shell/browser helpers) shared by the Avalonia apps | |
-| `SuiteCreator.Tests` | xUnit tests for the Creator's build and import logic | Runs without the UI; see [Tests and CI](#tests-and-ci) |
+| `SuiteCreator.Tests` | xUnit tests for the Creator's build and import logic, the user popup and suite deferral | Runs without a visible UI; see [Tests and CI](#tests-and-ci) |
 
 ## How the runtime exes get into the Creator
 
@@ -104,12 +104,14 @@ Run the tests with:
 dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj
 ```
 
-Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. A pass prints `SuiteCreator.Tests passed (22 of 22), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 22), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
+Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. A pass prints `SuiteCreator.Tests passed (43 of 44, 1 skipped), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 44), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
 
-They call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
+The build and import tests call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
 
 - **`BuildImportRoundTripTests`** fills every simple property of each event and package type with a non-default value, builds it, serialises it as `SuiteConfig.scfg`, imports it back and checks nothing was lost. Adding a property to a model without mapping it in `SuiteBuilder.cs` and `SuiteImport.cs` (or in the model's `Clone`/`UpdateFrom`) fails here. A property that is *meant* to differ, such as a bundled path, goes in that case's `NotRoundTripped` list with its reason.
 - **`NoAdminPathsInBuiltConfigTests`** points every file-bearing event at a temp folder and checks the built config never mentions it, and that names needed for removal (`FontFileName`, `InfName`) are derived before the path is dropped.
+- **`UserPopupUiTests`** opens the real `SuiteUserPopup` window in a headless (off-screen) Avalonia session and clicks its buttons. It checks the configured product, action and timer wording, that **Later** is hidden once no delays are left, the last-day notice, **Back** from the reminder picker, and the exit code for each outcome: Continue, a deferral (with the chosen time on stdout in the form `Suite.Popup.cs` parses) and a missing logo. The codes are compared with the executor's own `PopupExitType`, so the two can't drift apart. The timer running out and the session locking aren't covered.
+- **`DeferralReminderTaskTests`** checks the `SuiteReminder_*` task the executor schedules after a deferral: the next reminder time (tomorrow if the chosen time has passed), the time and boot triggers and their 7-day expiry, running as SYSTEM, the command line for each action, escaping, and that the deferral check reads the trigger time back. One test really registers the task with Task Scheduler, reads it back and deletes it. It needs admin rights, so it shows as skipped in a normal run; to include it, run `dotnet test` from an elevated terminal.
 
 MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.
 

@@ -61,7 +61,7 @@ namespace SuiteUserPopup.ViewModels
             {
                 LogError($"Suite logo file not found: {filePath}");
                 Console.WriteLine($"Suite logo file not found: {filePath}");
-                ExitApplication(5);
+                ApplicationHelper.ExitApplication(5);
             }
         }
 
@@ -130,14 +130,5 @@ namespace SuiteUserPopup.ViewModels
             LogInfo("Popup main view model config applied.");
         }
 
-        private static void ExitApplication(int exitCode)
-        {
-            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown(exitCode);
-                return;
-            }
-            Environment.Exit(exitCode);
-        }
     }
 }

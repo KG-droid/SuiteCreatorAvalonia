@@ -87,4 +87,8 @@
 		<PackageReference Include="Microsoft.DotNet.ILCompiler" Version="[10.0.16,11.0.0)" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<InternalsVisibleTo Include="SuiteCreator.Tests" />
+	</ItemGroup>
+
 </Project>

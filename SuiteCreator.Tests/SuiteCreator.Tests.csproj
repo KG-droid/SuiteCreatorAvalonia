@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -19,7 +20,9 @@
   <ItemGroup>
     <ProjectReference Include="..\SuiteCreatorAvalonia\SuiteCreatorAvalonia.csproj" />
     <ProjectReference Include="..\SuiteCreatorModels\SuiteCreatorModels.csproj" />
+    <ProjectReference Include="..\SuiteExecutor\SuiteExecutor.csproj" />
     <ProjectReference Include="..\SuiteOperations\SuiteOperations.csproj" />
+    <ProjectReference Include="..\SuiteUserPopup\SuiteUserPopup.csproj" />
   </ItemGroup>
 
   <ItemGroup>

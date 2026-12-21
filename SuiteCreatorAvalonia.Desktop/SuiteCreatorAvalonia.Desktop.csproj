@@ -69,9 +69,12 @@
 		<PropertyGroup>
 			<_SuiteTestsSummaryText>@(_SuiteTestsSummary)</_SuiteTestsSummaryText>
 			<_SuiteTestsFailed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Failed:\s+(\d+)').Groups[1].Value)</_SuiteTestsFailed>
+			<_SuiteTestsPassed>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Passed:\s+(\d+)').Groups[1].Value)</_SuiteTestsPassed>
+			<_SuiteTestsSkipped>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Skipped:\s+(\d+)').Groups[1].Value)</_SuiteTestsSkipped>
 			<_SuiteTestsTotal>$([System.Text.RegularExpressions.Regex]::Match($(_SuiteTestsSummaryText), 'Total:\s+(\d+)').Groups[1].Value)</_SuiteTestsTotal>
+			<_SuiteTestsSkippedNote Condition="'$(_SuiteTestsSkipped)' != '' and '$(_SuiteTestsSkipped)' != '0'">, $(_SuiteTestsSkipped) skipped</_SuiteTestsSkippedNote>
 		</PropertyGroup>
-		<Message Importance="high" Condition="'$(_SuiteTestsExitCode)' == '0'" Text="SuiteCreator.Tests passed ($(_SuiteTestsTotal) of $(_SuiteTestsTotal)), continuing publish." />
+		<Message Importance="high" Condition="'$(_SuiteTestsExitCode)' == '0'" Text="SuiteCreator.Tests passed ($(_SuiteTestsPassed) of $(_SuiteTestsTotal)$(_SuiteTestsSkippedNote)), continuing publish." />
 		<Error Condition="'$(_SuiteTestsExitCode)' != '0' and '$(_SuiteTestsFailed)' != ''" Text="SuiteCreator.Tests failed ($(_SuiteTestsFailed) of $(_SuiteTestsTotal)), publish stopped. See the Output window for the failing tests." />
 		<Error Condition="'$(_SuiteTestsExitCode)' != '0' and '$(_SuiteTestsFailed)' == ''" Text="SuiteCreator.Tests could not run (exit code $(_SuiteTestsExitCode)), publish stopped. See the Output window for details." />
 	</Target>

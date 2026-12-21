@@ -68,7 +68,7 @@ namespace SuiteUserPopup.ViewModels
             if (locked)
             {
                 LogWarning("Windows session locked. Application will exit.");
-                ExitApplication(1);
+                ApplicationHelper.ExitApplication(1);
             }
         }
 
@@ -92,7 +92,7 @@ namespace SuiteUserPopup.ViewModels
 
             LogError($"Company logo file not found: {logoPath}");
             Console.WriteLine($"Company logo file not found: {logoPath}");
-            ExitApplication(2);
+            ApplicationHelper.ExitApplication(2);
         }
 
         private static Bitmap LoadCompanyLogoBitmapWithOutlineIfNeeded(string logoPath)
@@ -115,14 +115,5 @@ namespace SuiteUserPopup.ViewModels
             return new Bitmap(fs);
         }
 
-        private static void ExitApplication(int exitCode)
-        {
-            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown(exitCode);
-                return;
-            }
-            Environment.Exit(exitCode);
-        }
     }
 }

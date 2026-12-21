@@ -79,16 +79,8 @@ namespace SuiteExecutor
             {
                 if (string.IsNullOrWhiteSpace(thisProcPath)) throw new FileNotFoundException("Unable to determine this executable path");
 
-                // Calculate the next occurrence of the reminder time
-                DateTime now = DateTime.Now;
-                DateTime reminderDateTime = new DateTime(now.Year, now.Month, now.Day, reminderTime.Hour, reminderTime.Minute, 0);
-                if (reminderDateTime <= now)
-                {
-                    // If the chosen time has already passed today, schedule for tomorrow
-                    reminderDateTime = reminderDateTime.AddDays(1);
-                }
+                DateTime reminderDateTime = GetNextReminderTime(reminderTime, DateTime.Now);
 
-                // Create the scheduled task
                 CreateReminderScheduledTask(taskName, thisProcPath, _action, reminderDateTime);
                 _log.WriteLog($"Deferral scheduled — task '{taskName}' will run at {reminderDateTime}", "Deferral", Log.Severity.Info);
             }
@@ -97,6 +89,13 @@ namespace SuiteExecutor
                 _log.WriteLog($"Failed to schedule deferral reminder: {ex.Message}", "Deferral", Log.Severity.Error);
                 try { DeleteScheduledTask(taskName); } catch { }
             }
+        }
+
+        // If the chosen time has already passed today, the reminder is for tomorrow.
+        internal static DateTime GetNextReminderTime(TimeOnly reminderTime, DateTime now)
+        {
+            DateTime reminderDateTime = new DateTime(now.Year, now.Month, now.Day, reminderTime.Hour, reminderTime.Minute, 0);
+            return reminderDateTime <= now ? reminderDateTime.AddDays(1) : reminderDateTime;
         }
 
         private void CleanupDeferral()
@@ -219,6 +218,48 @@ namespace SuiteExecutor
 
         private void CreateReminderScheduledTask(string taskName, string sfxPath, SuiteAction action, DateTime triggerTime)
         {
+            string taskXml = BuildReminderTaskXml(taskName, sfxPath, action, triggerTime, _suiteConfig.BuildSettings.Name, _suiteConfigPath);
+            string triggerDate = triggerTime.ToString("yyyy-MM-ddTHH:mm:ss");
+            string expiryDate = triggerTime.AddDays(7).ToString("yyyy-MM-ddTHH:mm:ss");
+
+            string tempXmlPath = Path.Combine(Path.GetTempPath(), $"{taskName}.xml");
+            try
+            {
+                File.WriteAllText(tempXmlPath, taskXml);
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = SystemPaths.SchTasks,
+                    Arguments = $"/Create /TN \"{taskName}\" /XML \"{tempXmlPath}\" /F",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+
+                using Process? process = Process.Start(psi);
+                if (process == null)
+                    throw new InvalidOperationException("Failed to start schtasks.exe");
+
+                string output = process.StandardOutput.ReadToEnd();
+                string error = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+
+                if (process.ExitCode != 0)
+                {
+                    throw new InvalidOperationException($"schtasks /Create failed (exit {process.ExitCode}): {error}");
+                }
+
+                _log.WriteLog($"Created scheduled task '{taskName}' — trigger: {triggerDate}, expiry: {expiryDate}", "Deferral", Log.Severity.Info);
+            }
+            finally
+            {
+                try { File.Delete(tempXmlPath); } catch { }
+            }
+        }
+
+        internal static string BuildReminderTaskXml(string taskName, string sfxPath, SuiteAction action, DateTime triggerTime, string? suiteName, string? suiteConfigPath)
+        {
             string actionArg = action switch
             {
                 SuiteAction.Deployment => "deploy",
@@ -229,11 +270,11 @@ namespace SuiteExecutor
 
             string expiryDate = triggerTime.AddDays(7).ToString("yyyy-MM-ddTHH:mm:ss");
             string triggerDate = triggerTime.ToString("yyyy-MM-ddTHH:mm:ss");
-            string descriptionName = System.Security.SecurityElement.Escape(_suiteConfig.BuildSettings.Name ?? "Suite");
+            string descriptionName = System.Security.SecurityElement.Escape(suiteName ?? "Suite");
             string commandPath = System.Security.SecurityElement.Escape(sfxPath);
-            string configArg = string.IsNullOrWhiteSpace(_suiteConfigPath)
+            string configArg = string.IsNullOrWhiteSpace(suiteConfigPath)
                 ? string.Empty
-                : $@" --Config ""{System.Security.SecurityElement.Escape(_suiteConfigPath)}""";
+                : $@" --Config ""{System.Security.SecurityElement.Escape(suiteConfigPath)}""";
 
             // Pass the task's own name back to the reminder run so it can delete this task itself if the
             // cached config it needs turns out to be gone (see Program.cs) — mirrors CreateRecoveryTask's
@@ -288,40 +329,7 @@ namespace SuiteExecutor
   </Actions>
 </Task>";
 
-            string tempXmlPath = Path.Combine(Path.GetTempPath(), $"{taskName}.xml");
-            try
-            {
-                File.WriteAllText(tempXmlPath, taskXml);
-
-                ProcessStartInfo psi = new ProcessStartInfo
-                {
-                    FileName = SystemPaths.SchTasks,
-                    Arguments = $"/Create /TN \"{taskName}\" /XML \"{tempXmlPath}\" /F",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
-
-                using Process? process = Process.Start(psi);
-                if (process == null)
-                    throw new InvalidOperationException("Failed to start schtasks.exe");
-
-                string output = process.StandardOutput.ReadToEnd();
-                string error = process.StandardError.ReadToEnd();
-                process.WaitForExit();
-
-                if (process.ExitCode != 0)
-                {
-                    throw new InvalidOperationException($"schtasks /Create failed (exit {process.ExitCode}): {error}");
-                }
-
-                _log.WriteLog($"Created scheduled task '{taskName}' — trigger: {triggerDate}, expiry: {expiryDate}", "Deferral", Log.Severity.Info);
-            }
-            finally
-            {
-                try { File.Delete(tempXmlPath); } catch { }
-            }
+            return taskXml;
         }
 
         private bool DoesScheduledTaskExist(string taskName)
@@ -375,25 +383,30 @@ namespace SuiteExecutor
                 process.WaitForExit();
                 if (process.ExitCode != 0) return null;
 
-                XmlDocument doc = new XmlDocument();
-                doc.LoadXml(output);
-                XmlNamespaceManager ns = new XmlNamespaceManager(doc.NameTable);
-                ns.AddNamespace("t", "http://schemas.microsoft.com/windows/2004/02/mit/task");
-
-                XmlNode? startBoundaryNode = doc.SelectSingleNode("//t:Triggers/t:TimeTrigger/t:StartBoundary", ns);
-                if (startBoundaryNode == null || string.IsNullOrWhiteSpace(startBoundaryNode.InnerText))
-                    return null;
-
-                if (DateTime.TryParse(startBoundaryNode.InnerText, out DateTime triggerTime))
-                    return triggerTime;
-
-                return null;
+                return ParseTriggerTime(output);
             }
             catch (Exception ex)
             {
                 _log.WriteLog($"Failed to read trigger time for scheduled task '{taskName}': {ex.Message}", "Deferral", Log.Severity.Warning);
                 return null;
             }
+        }
+
+        internal static DateTime? ParseTriggerTime(string taskXml)
+        {
+            XmlDocument doc = new XmlDocument();
+            doc.LoadXml(taskXml);
+            XmlNamespaceManager ns = new XmlNamespaceManager(doc.NameTable);
+            ns.AddNamespace("t", "http://schemas.microsoft.com/windows/2004/02/mit/task");
+
+            XmlNode? startBoundaryNode = doc.SelectSingleNode("//t:Triggers/t:TimeTrigger/t:StartBoundary", ns);
+            if (startBoundaryNode == null || string.IsNullOrWhiteSpace(startBoundaryNode.InnerText))
+                return null;
+
+            if (DateTime.TryParse(startBoundaryNode.InnerText, out DateTime triggerTime))
+                return triggerTime;
+
+            return null;
         }
 
         private void DeleteScheduledTask(string taskName)
