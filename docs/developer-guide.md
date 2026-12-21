@@ -123,7 +123,7 @@ MSI and MSIX install packages aren't covered yet, because the builder reads the 
 - A new **file-bearing event or field**: add it to `NoAdminPathsInBuiltConfigTests`.
 - A mapping that **depends on the action** (for example Cert keeps `Thumbprint` only for Remove): add a case for each action that maps differently.
 
-`.github/workflows/ci.yml` runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. Real install and removal on a device still need testing in a VM.
+`.github/workflows/ci.yml` runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. The repository only allows actions pinned to a full commit SHA, so a `uses:` line needs the commit SHA with the release in a comment (e.g. `actions/checkout@3d3c42e… # v7.0.1`); a tag such as `@v4` fails before any step runs. Real install and removal on a device still need testing in a VM.
 
 ## Conventions & tips
 
