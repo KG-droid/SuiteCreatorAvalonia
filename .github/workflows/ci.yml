@@ -1,0 +1,43 @@
+name: CI
+
+# Push runs on every branch also report their status on that branch's pull request.
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Projects target net10; the 11 SDK matches local builds. Package pins (ILCompiler 10.x,
+      # PowerShell.SDK 7.6.x) keep the net10 output correct under either SDK.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Unit tests
+        run: dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj -c Release --logger "trx;LogFileName=results.trx" --results-directory TestResults
+
+      # Building the desktop app also AOT-publishes SuiteExecutor, SuiteUserPopup, SuiteProgressPopup and
+      # SuiteSfxStub (see CopyOtherPublishFilesOutput), so AOT and trimming failures show up here.
+      - name: Build app and AOT-publish suite executables
+        run: dotnet build SuiteCreatorAvalonia.Desktop/SuiteCreatorAvalonia.Desktop.csproj -c Release
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults

@@ -99,6 +99,7 @@ flowchart TD
           <tr><td><code>SystemTools</code></td><td>Native helpers: robocopy wrapper, PowerShell invocation, environment refresh, native methods</td><td></td></tr>
           <tr><td><code>UserTools</code></td><td>Impersonation — launching processes as the logged-in user from an elevated/SYSTEM context</td><td>This is how the Executor shows popups in the user's session</td></tr>
           <tr><td><code>SuiteUITools</code></td><td>UI helpers (image loading, shell/browser helpers) shared by the Avalonia apps</td><td></td></tr>
+          <tr><td><code>SuiteCreator.Tests</code></td><td>xUnit tests for the Creator's build and import logic</td><td>Runs without the UI; see <a href="#tests-and-ci">Tests and CI</a></td></tr>
         </tbody>
       </table>
     </div>
@@ -138,6 +139,17 @@ flowchart TD
       <li>The suite then executes: service/process closures, then stages of packages and events (implemented in <code>SuiteOperations</code>), with <code>SuiteProgressPopup.exe</code> showing progress if enabled. Finally it writes the detection registry key, drops uninstall media, refreshes the environment if configured, and cleans up.</li>
     </ol>
     <p>Useful Executor flags when debugging: <code>--debug</code> (debug builds only — waits in a loop until a debugger attaches, so you can F5-attach to a run started by the stub), <code>--reminder</code>, <code>--failsafe</code>, plus internal modes <code>--failsafe-unblock-all</code> and <code>--watch-pid</code>. <code>SuiteExecutor/DebugAssets</code> holds a sample <code>SuiteConfig.scfg</code> for running the Executor directly from the IDE.</p>
+
+    <h2 id="tests-and-ci">Tests and CI</h2>
+    <p>Run the tests with:</p>
+    <pre><code>dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj</code></pre>
+    <p>They call <code>SuiteBuilder.CreateSuiteExecConfig</code> and <code>SuiteImport.CreateProjectConfigAsync</code> directly, so no window, exe or bundled files are needed:</p>
+    <ul>
+      <li><strong><code>BuildImportRoundTripTests</code></strong> fills every simple property of each event and package type with a non-default value, builds it, serialises it as <code>SuiteConfig.scfg</code>, imports it back and checks nothing was lost. Adding a property to a model without mapping it in <code>SuiteBuilder.cs</code> and <code>SuiteImport.cs</code> (or in the model's <code>Clone</code>/<code>UpdateFrom</code>) fails here. A property that is <em>meant</em> to differ, such as a bundled path, goes in that case's <code>NotRoundTripped</code> list with its reason.</li>
+      <li><strong><code>NoAdminPathsInBuiltConfigTests</code></strong> points every file-bearing event at a temp folder and checks the built config never mentions it, and that names needed for removal (<code>FontFileName</code>, <code>InfName</code>) are derived before the path is dropped.</li>
+    </ul>
+    <p>MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.</p>
+    <p><code>.github/workflows/ci.yml</code> runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. Real install and removal on a device still need testing in a VM.</p>
 
     <h2>Conventions &amp; tips</h2>
     <ul>

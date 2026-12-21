@@ -70,7 +70,7 @@ namespace SuiteCreatorAvalonia.Services
             await _suiteCoreManager.SaveAsync();
             // Pre-fetch all UI-thread-bound data before entering Task.Run
             Report("Preparing build configuration");
-            SuiteExecConfig suiteExecConfig = CreateSuiteExecConfig();
+            SuiteExecConfig suiteExecConfig = CreateSuiteExecConfig(_suiteCoreManager, _appSettingsControl.GetGlobalPopupCondition());
             List<BrowserExt> extensionEvents = _suiteCoreManager.GetExtensionEvents().ToList();
             List<Cert> certEvents = _suiteCoreManager.GetCertEvents().ToList();
             List<Driver> driverEvents = _suiteCoreManager.GetDriverEvents().ToList();
@@ -121,15 +121,15 @@ namespace SuiteCreatorAvalonia.Services
             return null;
         }
 
-        private SuiteExecConfig CreateSuiteExecConfig()
+        internal static SuiteExecConfig CreateSuiteExecConfig(SuiteCoreManager suiteCoreManager, string? globalCondition)
         {
             var log = new Logger.Log("C:\\Modern-Workplace-Logs\\SuiteBuilder.log");
             SuiteExecConfig suiteExecConfig = new();
-            suiteExecConfig.ProjectName = _suiteCoreManager.GetProjectName();
-            List<RuleSet> ruleSets = _suiteCoreManager.GetRuleSets().Select(rs => rs.Clone()).ToList();
+            suiteExecConfig.ProjectName = suiteCoreManager.GetProjectName();
+            List<RuleSet> ruleSets = suiteCoreManager.GetRuleSets().Select(rs => rs.Clone()).ToList();
             suiteExecConfig.RuleSets = ruleSets;
             List<PackageBase> execPackages = new List<PackageBase>();
-            foreach (PackageBase pkg in _suiteCoreManager.GetPackages())
+            foreach (PackageBase pkg in suiteCoreManager.GetPackages())
             {
                 switch (pkg)
                 {
@@ -312,7 +312,7 @@ namespace SuiteCreatorAvalonia.Services
             }
 
             suiteExecConfig.Packages = execPackages;
-            suiteExecConfig.CertEvents = _suiteCoreManager.GetCertEvents().Select(cert => new SuiteOperations.Events.CertExecEvent(log)
+            suiteExecConfig.CertEvents = suiteCoreManager.GetCertEvents().Select(cert => new SuiteOperations.Events.CertExecEvent(log)
             {
                 Action = cert.Action,
                 Store = cert.Store,
@@ -322,7 +322,7 @@ namespace SuiteCreatorAvalonia.Services
                 Id = cert.Id,
                 IsPermanent = cert.IsPermanent,
             }).ToList();
-            suiteExecConfig.DriverEvents = _suiteCoreManager.GetDriverEvents().Select(driver => new SuiteOperations.Events.DriverExecEvent(log)
+            suiteExecConfig.DriverEvents = suiteCoreManager.GetDriverEvents().Select(driver => new SuiteOperations.Events.DriverExecEvent(log)
             {
                 Id = driver.Id,
                 Action = driver.Action,
@@ -336,7 +336,7 @@ namespace SuiteCreatorAvalonia.Services
                 IsPermanent = driver.IsPermanent,
                 Schedules = driver.Schedules.Select(s => s).ToList(),
             }).ToList();
-            suiteExecConfig.FontEvents = _suiteCoreManager.GetFontEvents().Select(font => new SuiteOperations.Events.FontExecEvent(log)
+            suiteExecConfig.FontEvents = suiteCoreManager.GetFontEvents().Select(font => new SuiteOperations.Events.FontExecEvent(log)
             {
                 Id = font.Id,
                 Action = font.Action,
@@ -350,14 +350,14 @@ namespace SuiteCreatorAvalonia.Services
                 IsPermanent = font.IsPermanent,
                 Schedules = font.Schedules.Select(s => s).ToList(),
             }).ToList();
-            suiteExecConfig.ProcClosureEvents = _suiteCoreManager.GetProcessClosureEvents().Select(proc => new SuiteOperations.Events.ProcClosureExecEvent(log)
+            suiteExecConfig.ProcClosureEvents = suiteCoreManager.GetProcessClosureEvents().Select(proc => new SuiteOperations.Events.ProcClosureExecEvent(log)
             {
                 Id = proc.Id,
                 Action = proc.Action,
                 Name = proc.Name,
                 Schedules = proc.Schedules.Select(s => s).ToList(),
             }).ToList();
-            suiteExecConfig.EnvironmentEvents = _suiteCoreManager.GetEnvironmentEvents().Select(env => new SuiteOperations.Events.EnvExecEvent(log)
+            suiteExecConfig.EnvironmentEvents = suiteCoreManager.GetEnvironmentEvents().Select(env => new SuiteOperations.Events.EnvExecEvent(log)
             {
                 Id = env.Id,
                 Name = env.Name,
@@ -367,7 +367,7 @@ namespace SuiteCreatorAvalonia.Services
                 Schedules = env.Schedules.Select(s => s).ToList(),
                 IsPermanent = env.IsPermanent,
             }).ToList();
-            suiteExecConfig.ExecutableEvents = _suiteCoreManager.GetExecutableEvents().Select(exe => new SuiteOperations.Events.ExecutableExecEvent(log)
+            suiteExecConfig.ExecutableEvents = suiteCoreManager.GetExecutableEvents().Select(exe => new SuiteOperations.Events.ExecutableExecEvent(log)
             {
                 Id = exe.Id,
                 Command = exe.Command?.Select(c => c is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : c).ToList(),
@@ -377,7 +377,7 @@ namespace SuiteCreatorAvalonia.Services
                 SecureParams = exe.SecureParams,
                 Schedules = exe.Schedules.Select(s => s).ToList(),
             }).ToList();
-            suiteExecConfig.ExtensionEvents = _suiteCoreManager.GetExtensionEvents().Select(ext => new SuiteOperations.Events.BrowserExExecEvent(log)
+            suiteExecConfig.ExtensionEvents = suiteCoreManager.GetExtensionEvents().Select(ext => new SuiteOperations.Events.BrowserExExecEvent(log)
             {
                 Id = ext.Id,
                 Action = ext.Action,
@@ -388,7 +388,7 @@ namespace SuiteCreatorAvalonia.Services
                 Schedules = ext.Schedules.Select(s => s).ToList(),
                 IsPermanent = ext.IsPermanent,
             }).ToList();
-            suiteExecConfig.FileEvents = _suiteCoreManager.GetFileEvents().Select(file => new SuiteOperations.Events.FileExecEvent(log)
+            suiteExecConfig.FileEvents = suiteCoreManager.GetFileEvents().Select(file => new SuiteOperations.Events.FileExecEvent(log)
             {
                 Id = file.Id,
                 Action = file.Action,
@@ -415,7 +415,7 @@ namespace SuiteCreatorAvalonia.Services
                 IsPermanent = file.IsPermanent,
 
             }).ToList();
-            suiteExecConfig.PowerShellEvents = _suiteCoreManager.GetPowerShellEvents().Select(ps => new SuiteOperations.Events.PowerShellExecEvent(log)
+            suiteExecConfig.PowerShellEvents = suiteCoreManager.GetPowerShellEvents().Select(ps => new SuiteOperations.Events.PowerShellExecEvent(log)
             {
                 Id = ps.Id,
                 ScriptName = ps.ScriptName,
@@ -425,7 +425,7 @@ namespace SuiteCreatorAvalonia.Services
                 Context = ps.Context,
                 Schedules = ps.Schedules.Select(s => s).ToList()
             }).ToList();
-            suiteExecConfig.RegistryEvents = _suiteCoreManager.GetRegistryEvents().Select(reg => new SuiteOperations.Events.RegExecEvent(log)
+            suiteExecConfig.RegistryEvents = suiteCoreManager.GetRegistryEvents().Select(reg => new SuiteOperations.Events.RegExecEvent(log)
             {
                 Id = reg.Id,
                 Action = reg.Action,
@@ -438,14 +438,14 @@ namespace SuiteCreatorAvalonia.Services
                 Schedules = reg.Schedules.Select(s => s).ToList(),
                 IsPermanent = reg.IsPermanent,
             }).ToList();
-            suiteExecConfig.ServiceClosureEvents = _suiteCoreManager.GetServiceClosureEvents().Select(svc => new SuiteOperations.Events.ServiceClosureExecEvent(log)
+            suiteExecConfig.ServiceClosureEvents = suiteCoreManager.GetServiceClosureEvents().Select(svc => new SuiteOperations.Events.ServiceClosureExecEvent(log)
             {
                 Id = svc.Id,
                 Type = svc.Type,
                 Name = svc.Name,
                 Schedules = svc.Schedules.Select(s => s).ToList()
             }).ToList();
-            suiteExecConfig.ShortcutEvents = _suiteCoreManager.GetShortcutEvents().Select(shortcut => new SuiteOperations.Events.ShortcutExecEvent(log)
+            suiteExecConfig.ShortcutEvents = suiteCoreManager.GetShortcutEvents().Select(shortcut => new SuiteOperations.Events.ShortcutExecEvent(log)
             {
                 Id = shortcut.Id,
                 Name = shortcut.Name,
@@ -464,10 +464,9 @@ namespace SuiteCreatorAvalonia.Services
                 Schedules = shortcut.Schedules.Select(s => s).ToList(),
                 IsPermanent = shortcut.IsPermanent,
             }).ToList();
-            suiteExecConfig.Stages = _suiteCoreManager.GetStages()?.ToList();
-            suiteExecConfig.BuildSettings = _suiteCoreManager.GetBuildSettings();
-            suiteExecConfig.PopupSettings = _suiteCoreManager.GetPopupSettings();
-            string? globalCondition = _appSettingsControl.GetGlobalPopupCondition();
+            suiteExecConfig.Stages = suiteCoreManager.GetStages()?.ToList();
+            suiteExecConfig.BuildSettings = suiteCoreManager.GetBuildSettings();
+            suiteExecConfig.PopupSettings = suiteCoreManager.GetPopupSettings();
             if (!string.IsNullOrWhiteSpace(globalCondition))
             {
                 suiteExecConfig.HasGlobalPSCondition = true;

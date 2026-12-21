@@ -123,7 +123,7 @@ namespace SuiteCreatorAvalonia.Services
                 throw new ArgumentOutOfRangeException(nameof(suiteExePath), "Only Suite exe files (.exe) can be imported.");
         }
 
-        private static SuiteExecConfig DeserializeExecConfig(string json)
+        internal static SuiteExecConfig DeserializeExecConfig(string json)
         {
             SuiteExecConfig? execConfig = Newtonsoft.Json.JsonConvert.DeserializeObject<SuiteExecConfig>(json, new Newtonsoft.Json.JsonSerializerSettings
             {
@@ -337,6 +337,21 @@ namespace SuiteCreatorAvalonia.Services
 
             Report("Reading suite configuration");
             SuiteExecConfig execConfig = await Task.Run(() => DeserializeExecConfig(File.ReadAllText(scfgPath)));
+            SuiteProjectConfig newConfig = await CreateProjectConfigAsync(execConfig, extractRoot, progress);
+
+            // The .scfg config has now been fully read into newConfig; the extracted copy is no longer needed.
+            try { File.Delete(scfgPath); } catch { }
+
+            return newConfig;
+        }
+
+        /// <summary>
+        /// Maps a deserialized exec config back to project data, recovering bundled file paths from the
+        /// extracted suite folder at <paramref name="extractRoot"/>.
+        /// </summary>
+        internal static async Task<SuiteProjectConfig> CreateProjectConfigAsync(SuiteExecConfig execConfig, string extractRoot, IProgress<string>? progress = null)
+        {
+            void Report(string s) => progress?.Report(s);
 
             string GetPkgDir(Guid pkgId) => Path.Combine(extractRoot, "Package", pkgId.ToString());
             string GetEventDir(string eventType, Guid id) => Path.Combine(extractRoot, eventType, id.ToString());
@@ -648,9 +663,6 @@ namespace SuiteCreatorAvalonia.Services
             AssignFileEventFiles(execConfig.FileEvents ?? new List<SuiteOperations.Events.FileExecEvent>(), newConfig, GetEventDir);
             await AssignPowerShellEventFiles(execConfig.PowerShellEvents ?? new List<SuiteOperations.Events.PowerShellExecEvent>(), newConfig, GetEventDir);
             AssignRegistryEventFiles(execConfig.RegistryEvents ?? new List<SuiteOperations.Events.RegExecEvent>(), newConfig, GetEventDir);
-
-            // The .scfg config has now been fully read into newConfig; the extracted copy is no longer needed.
-            try { File.Delete(scfgPath); } catch { }
 
             return newConfig;
         }

@@ -1668,7 +1668,7 @@ namespace SuiteCreatorAvalonia.Services
         {
             AppLog.Info($"Importing suite from: {importFilePath}", "SuiteCore");
             SuiteProjectConfig newConfig = await SuiteImport.ImportSuiteAsync(importFilePath, outputFolder, progress);
-            _suiteConfig = newConfig;
+            ReplaceProjectConfig(newConfig);
             SetDefaultStages();
             PopulateStagesOnEvents();
             _suiteConfig.ProjectName = Path.GetFileNameWithoutExtension(importFilePath);
@@ -1678,6 +1678,11 @@ namespace SuiteCreatorAvalonia.Services
             DeleteAutoSave();
             ProjectLoaded?.Invoke(this, EventArgs.Empty);
             ProjectNameChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        internal void ReplaceProjectConfig(SuiteProjectConfig config)
+        {
+            _suiteConfig = config;
         }
 
         internal string GetProjectName()

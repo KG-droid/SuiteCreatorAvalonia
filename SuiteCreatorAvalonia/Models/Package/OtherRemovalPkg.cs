@@ -24,6 +24,7 @@ namespace SuiteCreatorAvalonia.Models.Package
                 Context = Context,
                 SecureParams = SecureParams,
                 RestartBehavior = RestartBehavior,
+                RestartCountdown = RestartCountdown,
                 CustomExitCodes = CustomExitCodes,
                 ExitCodes = ExitCodes != null ? new List<ReturnCode>(ExitCodes) : null,
                 InstallType = InstallType,
@@ -49,6 +50,7 @@ namespace SuiteCreatorAvalonia.Models.Package
                 Context = other.Context;
                 SecureParams = other.SecureParams;
                 RestartBehavior = other.RestartBehavior;
+                RestartCountdown = other.RestartCountdown;
                 CustomExitCodes = other.CustomExitCodes;
                 ExitCodes = other.ExitCodes != null ? new List<ReturnCode>(other.ExitCodes) : null;
                 InstallType = other.InstallType;

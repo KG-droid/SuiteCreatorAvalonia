@@ -55,6 +55,7 @@ flowchart TD
 | `SystemTools` | Native helpers: robocopy wrapper, PowerShell invocation, environment refresh, native methods | |
 | `UserTools` | Impersonation — launching processes as the logged-in user from an elevated/SYSTEM context | This is how the Executor shows popups in the user's session |
 | `SuiteUITools` | UI helpers (image loading, shell/browser helpers) shared by the Avalonia apps | |
+| `SuiteCreator.Tests` | xUnit tests for the Creator's build and import logic | Runs without the UI; see [Tests and CI](#tests-and-ci) |
 
 ## How the runtime exes get into the Creator
 
@@ -94,6 +95,23 @@ All of this lives in `SuiteCreatorAvalonia/Services/SuiteBuilder.cs`:
 5. The suite then executes: service/process closures, then stages of packages and events (implemented in `SuiteOperations`), with `SuiteProgressPopup.exe` showing progress if enabled. Finally it writes the detection registry key, drops uninstall media, refreshes the environment if configured, and cleans up.
 
 Useful Executor flags when debugging: `--debug` (debug builds only — waits in a loop until a debugger attaches, so you can F5-attach to a run started by the stub), `--reminder`, `--failsafe`, plus internal modes `--failsafe-unblock-all` and `--watch-pid`. `SuiteExecutor/DebugAssets` holds a sample `SuiteConfig.scfg` for running the Executor directly from the IDE.
+
+## Tests and CI
+
+Run the tests with:
+
+```powershell
+dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj
+```
+
+They call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
+
+- **`BuildImportRoundTripTests`** fills every simple property of each event and package type with a non-default value, builds it, serialises it as `SuiteConfig.scfg`, imports it back and checks nothing was lost. Adding a property to a model without mapping it in `SuiteBuilder.cs` and `SuiteImport.cs` (or in the model's `Clone`/`UpdateFrom`) fails here. A property that is *meant* to differ, such as a bundled path, goes in that case's `NotRoundTripped` list with its reason.
+- **`NoAdminPathsInBuiltConfigTests`** points every file-bearing event at a temp folder and checks the built config never mentions it, and that names needed for removal (`FontFileName`, `InfName`) are derived before the path is dropped.
+
+MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.
+
+`.github/workflows/ci.yml` runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. Real install and removal on a device still need testing in a VM.
 
 ## Conventions & tips
 
