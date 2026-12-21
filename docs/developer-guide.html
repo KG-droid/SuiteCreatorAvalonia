@@ -149,6 +149,12 @@ flowchart TD
       <li><strong><code>NoAdminPathsInBuiltConfigTests</code></strong> points every file-bearing event at a temp folder and checks the built config never mentions it, and that names needed for removal (<code>FontFileName</code>, <code>InfName</code>) are derived before the path is dropped.</li>
     </ul>
     <p>MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.</p>
+    <p><strong>Keeping the tests up to date.</strong> A new simple property (string, bool, number, Guid or enum) on an existing event, package, <code>Build</code> or <code>Popup</code> model is tested automatically. A new event or package type makes <code>Every_project_event_and_package_type_has_a_round_trip_case</code> fail until you add it to <code>Cases</code> (or to <code>NotCovered</code>, with the reason). These still need a manual update, and nothing fails to remind you:</p>
+    <ul>
+      <li>A new <strong>complex property</strong> (list, nested object, <code>Uri</code>, <code>VariableText</code> list): set a value for it in that case's <code>Create</code>, or it's only compared at its default.</li>
+      <li>A new <strong>file-bearing event or field</strong>: add it to <code>NoAdminPathsInBuiltConfigTests</code>.</li>
+      <li>A mapping that <strong>depends on the action</strong> (for example Cert keeps <code>Thumbprint</code> only for Remove): add a case for each action that maps differently.</li>
+    </ul>
     <p><code>.github/workflows/ci.yml</code> runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. Real install and removal on a device still need testing in a VM.</p>
 
     <h2>Conventions &amp; tips</h2>

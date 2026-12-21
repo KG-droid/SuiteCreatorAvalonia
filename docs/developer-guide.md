@@ -111,6 +111,12 @@ They call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectCon
 
 MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.
 
+**Keeping the tests up to date.** A new simple property (string, bool, number, Guid or enum) on an existing event, package, `Build` or `Popup` model is tested automatically. A new event or package type makes `Every_project_event_and_package_type_has_a_round_trip_case` fail until you add it to `Cases` (or to `NotCovered`, with the reason). These still need a manual update, and nothing fails to remind you:
+
+- A new **complex property** (list, nested object, `Uri`, `VariableText` list): set a value for it in that case's `Create`, or it's only compared at its default.
+- A new **file-bearing event or field**: add it to `NoAdminPathsInBuiltConfigTests`.
+- A mapping that **depends on the action** (for example Cert keeps `Thumbprint` only for Remove): add a case for each action that maps differently.
+
 `.github/workflows/ci.yml` runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. Real install and removal on a device still need testing in a VM.
 
 ## Conventions & tips

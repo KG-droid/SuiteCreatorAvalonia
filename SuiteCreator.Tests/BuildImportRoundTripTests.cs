@@ -225,17 +225,64 @@ public class BuildImportRoundTripTests
         }
     }
 
+    // Types the project can hold that have no round-trip case, each with the reason.
+    private static readonly Dictionary<Type, string> NotCovered = new()
+    {
+        [typeof(MSIPkg)] = "the builder reads the real .msi for its codes",
+        [typeof(MSIxPkg)] = "the builder reads the real .msix for its package names",
+    };
+
+    [Fact]
+    public void Every_project_event_and_package_type_has_a_round_trip_case()
+    {
+        HashSet<Type> covered = Cases.Values.Select(c => c.Create().GetType()).ToHashSet();
+
+        List<string> missing = ProjectModelTypes()
+            .Where(t => !covered.Contains(t) && !NotCovered.ContainsKey(t))
+            .Select(t => t.FullName!)
+            .ToList();
+
+        Assert.True(missing.Count == 0,
+            "Add a case to BuildImportRoundTripTests.Cases (or to NotCovered, with the reason) for:\n  " + string.Join("\n  ", missing));
+    }
+
+    // Event types come from SuiteProjectConfig's collections. Package types are every concrete PackageBase
+    // outside SuiteOperations that the Creator doesn't subclass further (MSI -> MSIPkg, OtherBase -> OtherPkg).
+    private static IEnumerable<Type> ProjectModelTypes()
+    {
+        IEnumerable<Type> eventTypes = typeof(SuiteProjectConfig).GetProperties()
+            .Select(p => p.PropertyType)
+            .Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(System.Collections.ObjectModel.ObservableCollection<>))
+            .Select(t => t.GetGenericArguments()[0])
+            .Where(t => typeof(EventCore).IsAssignableFrom(t));
+
+        List<Type> packageCandidates = new[] { typeof(PackageBase).Assembly, typeof(SuiteProjectConfig).Assembly }
+            .Distinct()
+            .SelectMany(a => a.GetTypes())
+            .Where(t => typeof(PackageBase).IsAssignableFrom(t) && !t.IsAbstract)
+            .ToList();
+        IEnumerable<Type> packageTypes = packageCandidates
+            .Where(t => !packageCandidates.Any(other => other != t && other.IsSubclassOf(t)));
+
+        return eventTypes.Concat(packageTypes).Distinct();
+    }
+
     [Fact]
     public async Task Project_name_rule_sets_and_build_settings_survive()
     {
         using TempDir work = new();
         SuiteProjectConfig project = new() { ProjectName = "Round trip suite" };
+        ModelFiller.Fill(project.BuildSettings);
+        ModelFiller.Fill(project.PopupSettings);
 
         SuiteProjectConfig imported = await SuitePipeline.RoundTripAsync(project, work.Path);
 
         Assert.Equal(project.ProjectName, imported.ProjectName);
-        Assert.Empty(PropertyComparer.Differences(project.BuildSettings, imported.BuildSettings, typeof(Build), []));
-        Assert.Empty(PropertyComparer.Differences(project.PopupSettings, imported.PopupSettings, typeof(Popup), []));
+        List<string> diffs = PropertyComparer.Differences(project.BuildSettings, imported.BuildSettings, typeof(Build), [])
+            .Select(d => "Build." + d)
+            .Concat(PropertyComparer.Differences(project.PopupSettings, imported.PopupSettings, typeof(Popup), []).Select(d => "Popup." + d))
+            .ToList();
+        Assert.True(diffs.Count == 0, "Settings lost in build -> import:\n  " + string.Join("\n  ", diffs));
     }
 
     [Fact]
