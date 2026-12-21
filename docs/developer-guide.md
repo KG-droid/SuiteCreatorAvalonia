@@ -65,13 +65,13 @@ This is the most important non-obvious wiring in the repo.
 
 `SuiteCreatorAvalonia.Desktop.csproj` contains custom MSBuild targets (`CopyOtherPublishFilesOutput`, and a publish-time equivalent) that run after every build:
 
-1. For each of the four runtime projects, check whether its publish folder exists and has files.
-2. If not, run `dotnet publish ... /p:PublishProfile=FolderProfile` for it automatically.
+1. For each of the four runtime projects, check whether any file in it, or in a project it references, is newer than its published exe.
+2. If so (or if it has never been published), run `dotnet publish ... /p:PublishProfile=FolderProfile` for it. Up-to-date ones are skipped, so a build with no runtime changes costs nothing extra.
 3. Copy the published files (minus `.pdb` etc.) into a **`SuiteExec` subfolder** of the Creator's own output directory.
 
 At runtime, `SuiteBuilder` reads everything it bundles from `{AppContext.BaseDirectory}\SuiteExec`.
 
-> **Gotcha:** the auto-publish only triggers when a publish folder is *missing*. If you change code in `SuiteExecutor` or the popups, the Creator will keep bundling the **stale** published copies until you either re-publish that project yourself (`dotnet publish -c Release /p:PublishProfile=FolderProfile`) or delete its `bin\publish` folder and rebuild the Desktop project. If a runtime fix "doesn't seem to do anything", check this first.
+> **Note:** the list of referenced projects each runtime exe depends on is written out in `SuiteCreatorAvalonia.Desktop.csproj` (the `Suite*Sources` items). If you add a project reference to one of the runtime projects, add that project's folder there too, or changes to it won't trigger a republish. To force a republish, delete that project's `bin\publish` folder and rebuild.
 
 > **AOT gotcha:** because these projects are trimmed + AOT, reflection-heavy code needs care. The Avalonia popups keep a `TrimmerRootDescriptor.xml` to protect types the trimmer would otherwise strip. Test runtime changes against the *published* AOT output, not just an F5 debug build — trimming failures only show up in the published exe.
 
@@ -103,6 +103,8 @@ Run the tests with:
 ```powershell
 dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj
 ```
+
+Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. A pass prints `SuiteCreator.Tests passed (22 of 22), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 22), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
 
 They call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
 

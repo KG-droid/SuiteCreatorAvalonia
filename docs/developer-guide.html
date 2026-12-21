@@ -109,13 +109,13 @@ flowchart TD
     <p><code>SuiteExecutor</code>, <code>SuiteUserPopup</code>, <code>SuiteProgressPopup</code>, and <code>SuiteSfxStub</code> each have a <code>Properties/PublishProfiles/FolderProfile.pubxml</code> that publishes them <strong>self-contained, win-x64, Native AOT</strong> to <code>{project}\bin\publish\win-x64\net10.0-windows10.0.22000.0\</code>. AOT is used deliberately to keep the files small, because these exes get compiled into every built suite.</p>
     <p><code>SuiteCreatorAvalonia.Desktop.csproj</code> contains custom MSBuild targets (<code>CopyOtherPublishFilesOutput</code>, and a publish-time equivalent) that run after every build:</p>
     <ol>
-      <li>For each of the four runtime projects, check whether its publish folder exists and has files.</li>
-      <li>If not, run <code>dotnet publish ... /p:PublishProfile=FolderProfile</code> for it automatically.</li>
+      <li>For each of the four runtime projects, check whether any file in it, or in a project it references, is newer than its published exe.</li>
+      <li>If so (or if it has never been published), run <code>dotnet publish ... /p:PublishProfile=FolderProfile</code> for it. Up-to-date ones are skipped, so a build with no runtime changes costs nothing extra.</li>
       <li>Copy the published files (minus <code>.pdb</code> etc.) into a <strong><code>SuiteExec</code> subfolder</strong> of the Creator's own output directory.</li>
     </ol>
     <p>At runtime, <code>SuiteBuilder</code> reads everything it bundles from <code>{AppContext.BaseDirectory}\SuiteExec</code>.</p>
 
-    <div class="callout"><strong>Gotcha:</strong> the auto-publish only triggers when a publish folder is <em>missing</em>. If you change code in <code>SuiteExecutor</code> or the popups, the Creator will keep bundling the <strong>stale</strong> published copies until you either re-publish that project yourself (<code>dotnet publish -c Release /p:PublishProfile=FolderProfile</code>) or delete its <code>bin\publish</code> folder and rebuild the Desktop project. If a runtime fix "doesn't seem to do anything", check this first.</div>
+    <div class="callout"><strong>Note:</strong> the list of referenced projects each runtime exe depends on is written out in <code>SuiteCreatorAvalonia.Desktop.csproj</code> (the <code>Suite*Sources</code> items). If you add a project reference to one of the runtime projects, add that project's folder there too, or changes to it won't trigger a republish. To force a republish, delete that project's <code>bin\publish</code> folder and rebuild.</div>
 
     <div class="callout"><strong>AOT gotcha:</strong> because these projects are trimmed + AOT, reflection-heavy code needs care. The Avalonia popups keep a <code>TrimmerRootDescriptor.xml</code> to protect types the trimmer would otherwise strip. Test runtime changes against the <em>published</em> AOT output, not just an F5 debug build — trimming failures only show up in the published exe.</div>
 
@@ -143,6 +143,7 @@ flowchart TD
     <h2 id="tests-and-ci">Tests and CI</h2>
     <p>Run the tests with:</p>
     <pre><code>dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj</code></pre>
+    <p>Publishing the Desktop project (from Visual Studio or <code>dotnet publish</code>) runs them first, and a failing test stops the publish. A pass prints <code>SuiteCreator.Tests passed (22 of 22), continuing publish.</code> in the build output. A failure shows in the Error List as <code>SuiteCreator.Tests failed (1 of 22), publish stopped</code>, with the failing tests and their messages in the Output window. To skip the tests, pass <code>-p:SkipTestsOnPublish=true</code>.</p>
     <p>They call <code>SuiteBuilder.CreateSuiteExecConfig</code> and <code>SuiteImport.CreateProjectConfigAsync</code> directly, so no window, exe or bundled files are needed:</p>
     <ul>
       <li><strong><code>BuildImportRoundTripTests</code></strong> fills every simple property of each event and package type with a non-default value, builds it, serialises it as <code>SuiteConfig.scfg</code>, imports it back and checks nothing was lost. Adding a property to a model without mapping it in <code>SuiteBuilder.cs</code> and <code>SuiteImport.cs</code> (or in the model's <code>Clone</code>/<code>UpdateFrom</code>) fails here. A property that is <em>meant</em> to differ, such as a bundled path, goes in that case's <code>NotRoundTripped</code> list with its reason.</li>
