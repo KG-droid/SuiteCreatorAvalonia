@@ -90,8 +90,12 @@ namespace SuiteOperations.Events
             // tail that file on a background thread so lines show up in the suite log while the script runs.
             string outputFilePath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.pswrite-output.log");
             string wrapperPath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.wrapper.ps1");
-            string scriptArgsPart = string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " " + ScriptArgs;
-            File.WriteAllText(wrapperPath, $"& \"{scriptFilePath}\"{scriptArgsPart} > \"{outputFilePath}\"");
+            // The script runs in its own powershell.exe -File so its exit code reaches the wrapper's "exit": run
+            // with "&" in the wrapper, the script's "exit 3" only ends the script and powershell.exe returns 0.
+            // --% passes ScriptArgs through untouched, as the User context and the Creator's Test button do.
+            string scriptArgsPart = string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " --% " + ScriptArgs;
+            File.WriteAllText(wrapperPath,
+                $"& {{\n& \"{PowerShellExePath}\" -NoProfile -ExecutionPolicy Bypass -File \"{scriptFilePath}\"{scriptArgsPart}\n}} > \"{outputFilePath}\"\nexit $LASTEXITCODE\n");
             File.WriteAllText(outputFilePath, string.Empty);
 
             using CancellationTokenSource tailCts = new CancellationTokenSource();

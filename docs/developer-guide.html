@@ -160,7 +160,7 @@ flowchart TD
       <li>A new <strong>file-bearing event or field</strong>: add it to <code>NoAdminPathsInBuiltConfigTests</code>.</li>
       <li>A mapping that <strong>depends on the action</strong> (for example Cert keeps <code>Thumbprint</code> only for Remove): add a case for each action that maps differently.</li>
     </ul>
-    <p><code>.github/workflows/ci.yml</code> runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. The repository only allows actions pinned to a full commit SHA, so a <code>uses:</code> line needs the commit SHA with the release in a comment (e.g. <code>actions/checkout@3d3c42e… # v7.0.1</code>); a tag such as <code>@v4</code> fails before any step runs. Real install and removal on a device still need testing in a VM.</p>
+    <p><code>.github/workflows/ci.yml</code> runs on every push: it runs the tests, then builds the Desktop project in Release, which also AOT-publishes the four runtime exes, so trimming and AOT breaks show up in CI. GitHub's Windows runner is elevated, so the admin-only tests that skip in a normal local run do run there. The repository only allows actions pinned to a full commit SHA, so a <code>uses:</code> line needs the commit SHA with the release in a comment (e.g. <code>actions/checkout@3d3c42e… # v7.0.1</code>); a tag such as <code>@v4</code> fails before any step runs. Real install and removal on a device still need testing in a VM.</p>
 
     <h2>Conventions &amp; tips</h2>
     <ul>
