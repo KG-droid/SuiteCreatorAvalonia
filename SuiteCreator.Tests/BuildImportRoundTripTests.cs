@@ -248,7 +248,7 @@ public class BuildImportRoundTripTests
 
     // Event types come from SuiteProjectConfig's collections. Package types are every concrete PackageBase
     // outside SuiteOperations that the Creator doesn't subclass further (MSI -> MSIPkg, OtherBase -> OtherPkg).
-    private static IEnumerable<Type> ProjectModelTypes()
+    internal static IEnumerable<Type> ProjectModelTypes()
     {
         IEnumerable<Type> eventTypes = typeof(SuiteProjectConfig).GetProperties()
             .Select(p => p.PropertyType)
