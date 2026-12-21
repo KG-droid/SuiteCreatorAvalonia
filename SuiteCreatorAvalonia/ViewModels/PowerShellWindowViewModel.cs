@@ -13,7 +13,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Management.Automation;
 using System.Threading.Tasks;
 
 namespace SuiteCreatorAvalonia.ViewModels
@@ -258,52 +257,78 @@ namespace SuiteCreatorAvalonia.ViewModels
             {
                 return;
             }
+            // Run it the way the suite does on the device (Windows PowerShell 5.1, -File, the output a rule
+            // reads), not with the PowerShell 7 SDK in this process, so Test can't pass a script that fails there.
             string workingDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             try
             {
-                using (PowerShell powerShell = PowerShell.Create())
+                Directory.CreateDirectory(workingDirectory);
+                foreach (FileSystemNode file in SupportingFiles)
                 {
-                    if (null != SupportingFiles && SupportingFiles.Any())
-                    {
-                        Directory.CreateDirectory(workingDirectory);
-                        foreach (FileSystemNode file in SupportingFiles)
-                        {
-                            File.Copy(file.FullPath, Path.Combine(workingDirectory, file.Name), true);
-                        }
-                        powerShell.AddScript($"Set-Location -Path \"{workingDirectory}\"");
-                    }
-                    powerShell.AddScript(ScriptDoc.Text);
-                    try
-                    {
-                        IsScriptRunning = true;
-                        var results = await Task.Factory.FromAsync<PSDataCollection<PSObject>>(
-                            powerShell.BeginInvoke(),
-                            powerShell.EndInvoke
-                        );
-                        ScriptOutput = string.Join(Environment.NewLine, results.Select(e => e.BaseObject));
-                        if (string.IsNullOrWhiteSpace(ScriptOutput))
-                            ScriptOutput = "Successfully executed";
-                    }
-                    catch (Exception ex)
-                    {
-                        AppLog.Warning($"PowerShell script test run failed: {ex.Message}", "PowerShell");
-                        ScriptOutput = $"An error occurred: {ex.Message}";
-                    }
+                    File.Copy(file.FullPath, Path.Combine(workingDirectory, file.Name!), true);
+                }
+                string scriptPath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.ps1");
+                await File.WriteAllTextAsync(scriptPath, ScriptDoc.Text);
+
+                string args = IsRuleMode || string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " " + ScriptArgs;
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = WindowsPowerShellPath,
+                    Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{scriptPath}\"{args}",
+                    WorkingDirectory = workingDirectory,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                IsScriptRunning = true;
+                using Process process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Windows PowerShell.");
+                Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderr = process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync();
+
+                string output = NonBlankLines(await stdout);
+                string errors = (await stderr).Trim();
+
+                if (process.ExitCode != 0)
+                {
+                    string reason = errors.Length > 0 ? errors : $"the script exited with code {process.ExitCode}";
+                    AppLog.Warning($"PowerShell script test run failed: {reason}", "PowerShell");
+                    ScriptOutput = output.Length > 0
+                        ? $"{output}{Environment.NewLine}An error occurred: {reason}"
+                        : $"An error occurred: {reason}";
+                }
+                else if (errors.Length > 0)
+                {
+                    ScriptOutput = output.Length > 0
+                        ? $"{output}{Environment.NewLine}Errors (the script still exited with 0):{Environment.NewLine}{errors}"
+                        : $"Errors (the script still exited with 0):{Environment.NewLine}{errors}";
+                }
+                else
+                {
+                    ScriptOutput = output.Length > 0 ? output : "Successfully executed";
                 }
             }
-            catch
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
             {
-                throw;
+                AppLog.Warning($"PowerShell script test run failed: {ex.Message}", "PowerShell");
+                ScriptOutput = $"An error occurred: {ex.Message}";
             }
             finally
             {
                 IsScriptRunning = false;
                 if (Directory.Exists(workingDirectory))
                 {
-                    Directory.Delete(workingDirectory, true);
+                    try { Directory.Delete(workingDirectory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
-
         }
+
+        private static readonly string WindowsPowerShellPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+
+        // Same shaping as the PowerShell rule's output on the device: blank lines dropped, the rest joined.
+        private static string NonBlankLines(string text) =>
+            string.Join(Environment.NewLine, text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => !string.IsNullOrWhiteSpace(l))).Trim();
     }
 }

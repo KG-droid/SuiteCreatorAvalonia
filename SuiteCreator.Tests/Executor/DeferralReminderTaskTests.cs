@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Principal;
 using System.Xml.Linq;
 using SuiteCreator.Tests.Helpers;
 using SuiteExecutor;
@@ -146,15 +145,5 @@ public class DeferralReminderTaskTests
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         return (process.ExitCode, output, error);
-    }
-}
-
-public sealed class AdminFactAttribute : FactAttribute
-{
-    public AdminFactAttribute()
-    {
-        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-        if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-            Skip = "Needs an elevated (Run as administrator) test run to register a scheduled task.";
     }
 }

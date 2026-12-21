@@ -55,7 +55,7 @@ flowchart TD
 | `SystemTools` | Native helpers: robocopy wrapper, PowerShell invocation, environment refresh, native methods | |
 | `UserTools` | Impersonation — launching processes as the logged-in user from an elevated/SYSTEM context | This is how the Executor shows popups in the user's session |
 | `SuiteUITools` | UI helpers (image loading, shell/browser helpers) shared by the Avalonia apps | |
-| `SuiteCreator.Tests` | xUnit tests for the Creator's build and import logic, the user popup and suite deferral | Runs without a visible UI; see [Tests and CI](#tests-and-ci) |
+| `SuiteCreator.Tests` | xUnit tests for the Creator's build and import logic, the user popup, suite deferral and PowerShell | Runs without a visible UI; see [Tests and CI](#tests-and-ci) |
 
 ## How the runtime exes get into the Creator
 
@@ -104,7 +104,7 @@ Run the tests with:
 dotnet test SuiteCreator.Tests/SuiteCreator.Tests.csproj
 ```
 
-Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. The output lists every test by name with Passed, Failed or Skipped, so it doubles as a list of what is and isn't covered. A pass then prints `SuiteCreator.Tests passed (43 of 44, 1 skipped), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 44), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
+Publishing the Desktop project (from Visual Studio or `dotnet publish`) runs them first, and a failing test stops the publish. The output lists every test by name with Passed, Failed or Skipped, so it doubles as a list of what is and isn't covered. A pass then prints `SuiteCreator.Tests passed (81 of 85, 4 skipped), continuing publish.` in the build output. A failure shows in the Error List as `SuiteCreator.Tests failed (1 of 85), publish stopped`, with the failing tests and their messages in the Output window. To skip the tests, pass `-p:SkipTestsOnPublish=true`.
 
 The build and import tests call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteImport.CreateProjectConfigAsync` directly, so no window, exe or bundled files are needed:
 
@@ -112,6 +112,7 @@ The build and import tests call `SuiteBuilder.CreateSuiteExecConfig` and `SuiteI
 - **`NoAdminPathsInBuiltConfigTests`** points every file-bearing event at a temp folder and checks the built config never mentions it, and that names needed for removal (`FontFileName`, `InfName`) are derived before the path is dropped.
 - **`UserPopupUiTests`** opens the real `SuiteUserPopup` window in a headless (off-screen) Avalonia session and clicks its buttons. It checks the configured product, action and timer wording, that **Later** is hidden once no delays are left, the last-day notice, **Back** from the reminder picker, and the exit code for each outcome: Continue, a deferral (with the chosen time on stdout in the form `Suite.Popup.cs` parses) and a missing logo. The codes are compared with the executor's own `PopupExitType`, so the two can't drift apart. The timer running out and the session locking aren't covered.
 - **`DeferralReminderTaskTests`** checks the `SuiteReminder_*` task the executor schedules after a deferral: the next reminder time (tomorrow if the chosen time has passed), the time and boot triggers and their 7-day expiry, running as SYSTEM, the command line for each action, escaping, and that the deferral check reads the trigger time back. One test really registers the task with Task Scheduler, reads it back and deletes it. It needs admin rights, so it shows as skipped in a normal run; to include it, run `dotnet test` from an elevated terminal.
+- **`PowerShellRuleTests`, `PowerShellRuleSetTests`, `PowerShellEventTests` and `PowerShellTestButtonTests`** cover PowerShell end to end. Rules run real Windows PowerShell 5.1 (`powershell.exe`) as the executor does: Boolean and String detection, multi-line output, a script that throws, temp-file cleanup, and AND/OR/group combinations in a rule set. The executor's event runner is checked for a missing script, and, in an elevated run, for arguments, the support folder as working directory, logged output, a linked file taking priority and a non-zero exit failing the step. The creator's **Test** button runs Windows PowerShell 5.1 the same way, so it can't pass a script the device would fail; its tests check output, errors, exit codes, arguments, supporting files, that PowerShell 7-only syntax fails, and that `Write-Host` lines show because a rule on the device reads them too. User-context events need SYSTEM, so they aren't covered.
 
 MSI and MSIX install packages aren't covered yet, because the builder reads the real installer to get their codes.
 
