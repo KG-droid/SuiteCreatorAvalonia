@@ -665,14 +665,21 @@ namespace SuiteCreatorAvalonia.Services
                 .ToList();
         }
 
-        /// <summary>The packages a PowerShell script can be linked to: only the Other types hold a set of files.</summary>
-        internal List<LinkablePackage> GetLinkablePackages()
+        /// <summary>
+        /// The packages a PowerShell script can be linked to: the Other types, and an MSI bundled with its adjacent
+        /// files. An MSI the script is already linked to is always listed, so that turning its adjacent files off
+        /// doesn't silently drop the link when the script is next edited (the build reports it instead).
+        /// </summary>
+        internal List<LinkablePackage> GetLinkablePackages(Guid? currentLinkId = null)
         {
             List<LinkablePackage> linkable = new();
             foreach (PackageBase pkg in GetPackages())
             {
                 switch (pkg)
                 {
+                    case MSIPkg msi when msi.IncludeAdjacentFiles || msi.Id == currentLinkId:
+                        linkable.Add(new LinkablePackage(msi.Id, msi.Name, msi.IncludeAdjacentFiles ? "MSI with adjacent files" : "MSI, adjacent files not included", () => GetMsiFileNodes(msi)));
+                        break;
                     case OtherPkg other:
                         linkable.Add(new LinkablePackage(other.Id, other.Name, "Install", other.Files));
                         break;
@@ -682,6 +689,20 @@ namespace SuiteCreatorAvalonia.Services
                 }
             }
             return linkable;
+        }
+
+        private static List<FileSystemNode> GetMsiFileNodes(MSIPkg msi)
+        {
+            List<string?> files = new() { msi.MSIPath, msi.TransformsPath, msi.PatchPath };
+            try
+            {
+                if (msi.IncludeAdjacentFiles) files.AddRange(msi.GetAdjacentFiles());
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                AppLog.Warning($"Could not list the files next to {msi.MSIPath}: {ex.Message}", "PowerShell");
+            }
+            return files.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => new FileSystemNode(f!)).ToList();
         }
 
         internal const string PkgRequirementSuffix = " (Pkg Req)";

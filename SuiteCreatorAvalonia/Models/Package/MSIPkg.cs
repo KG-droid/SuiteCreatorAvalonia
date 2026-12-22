@@ -1,4 +1,6 @@
 ﻿using SuiteCreatorAvalonia.Models.Common;
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -36,6 +38,21 @@ namespace SuiteCreatorAvalonia.Models.Package
                 PatchPath = msi.PatchPath;
                 IncludeAdjacentFiles = msi.IncludeAdjacentFiles;
             }
+        }
+
+        /// <summary>
+        /// The files next to the MSI, other than the MSI, transforms and patch themselves. These are what gets bundled
+        /// alongside it when <see cref="IncludeAdjacentFiles"/> is on.
+        /// </summary>
+        public List<string> GetAdjacentFiles()
+        {
+            string? sourceDir = Path.GetDirectoryName(MSIPath);
+            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return new List<string>();
+
+            string?[] ownFileNames = { Path.GetFileName(MSIPath), Path.GetFileName(TransformsPath), Path.GetFileName(PatchPath) };
+            return Directory.GetFiles(sourceDir)
+                .Where(f => !ownFileNames.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))
+                .ToList();
         }
 
         public override string? Validate()

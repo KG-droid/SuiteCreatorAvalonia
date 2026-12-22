@@ -166,7 +166,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             }
 
             string? linkedPackageName = LinkedPackageId is Guid packageId && !Design.IsDesignMode
-                ? _coreManager.GetLinkablePackages().FirstOrDefault(p => p.Id == packageId)?.Name
+                ? _coreManager.GetLinkablePackages(packageId).FirstOrDefault(p => p.Id == packageId)?.Name
                 : null;
             if (linkedPackageName != null)
             {
@@ -207,7 +207,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             vm.ScriptName = ScriptName;
             vm.ScriptArgs = ScriptArgs;
             vm.Context = Context;
-            vm.SetLinkablePackages(_coreManager.GetLinkablePackages(), LinkedPackageId);
+            vm.SetLinkablePackages(_coreManager.GetLinkablePackages(LinkedPackageId), LinkedPackageId);
             Window parent = TopLevel.GetTopLevel(CardInnerView) as Window;
             psWindow.Height = parent.Height * 0.8;
             psWindow.Width = parent.Width * 0.8;

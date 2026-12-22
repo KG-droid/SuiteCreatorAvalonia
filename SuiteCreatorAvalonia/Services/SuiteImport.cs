@@ -446,6 +446,8 @@ namespace SuiteCreatorAvalonia.Services
                             msiPkg.MSIPath = Directory.GetFiles(msiDir, "*.msi").FirstOrDefault() ?? string.Empty;
                             msiPkg.TransformsPath = Directory.GetFiles(msiDir, "*.mst").FirstOrDefault();
                             msiPkg.PatchPath = Directory.GetFiles(msiDir, "*.msp").FirstOrDefault();
+                            // Not stored in the config, but the files are only there if it was turned on
+                            msiPkg.IncludeAdjacentFiles = msiPkg.GetAdjacentFiles().Count > 0;
                         }
                         if (msiExec.Rollback != null)
                         {

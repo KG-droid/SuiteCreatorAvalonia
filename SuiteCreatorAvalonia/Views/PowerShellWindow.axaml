@@ -116,7 +116,7 @@
 							<TextBlock
 								IsVisible="{Binding !LinkablePackages.Count}"
 								TextWrapping="Wrap"
-								Text="There are no Other or Other Removal packages in this suite yet."/>
+								Text="There are no packages to link to yet. Add an Other or Other Removal package, or turn on 'Include adjacent files' for an MSI package."/>
 							<ScrollViewer MaxHeight="300">
 								<ItemsControl ItemsSource="{Binding LinkablePackages}">
 									<ItemsControl.ItemTemplate>

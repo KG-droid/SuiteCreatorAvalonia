@@ -77,7 +77,7 @@ namespace SuiteCreatorAvalonia.ViewModels
         /// <summary>Supporting files and the test-run action are editing/execution actions, not relevant to a read-only view.</summary>
         public bool CanAddSupportingFiles => !IsRuleMode && !IsReadOnly;
 
-        /// <summary>The packages in the suite that hold a set of files a script can work on (Other and Other Removal).</summary>
+        /// <summary>The packages in the suite that hold a set of files a script can work on (Other, Other Removal, and MSI with adjacent files).</summary>
         [ObservableProperty]
         private IReadOnlyList<LinkablePackage> _linkablePackages = new List<LinkablePackage>();
 

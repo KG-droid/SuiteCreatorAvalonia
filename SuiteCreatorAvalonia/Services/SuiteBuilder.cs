@@ -682,21 +682,8 @@ namespace SuiteCreatorAvalonia.Services
                                     CopyPackageFileWithProgress(msiPkg.PatchPath, pkgDir);
                                 if (msiPkg.IncludeAdjacentFiles)
                                 {
-                                    string? msiSourceDir = Path.GetDirectoryName(msiPkg.MSIPath);
-                                    if (!string.IsNullOrWhiteSpace(msiSourceDir) && Directory.Exists(msiSourceDir))
-                                    {
-                                        HashSet<string> alreadyCopied = new(StringComparer.OrdinalIgnoreCase)
-                                        {
-                                            Path.GetFileName(msiPkg.MSIPath),
-                                            msiPkg.TransformsPath != null ? Path.GetFileName(msiPkg.TransformsPath) : string.Empty,
-                                            msiPkg.PatchPath != null ? Path.GetFileName(msiPkg.PatchPath) : string.Empty
-                                        };
-                                        foreach (string adjacentFile in Directory.GetFiles(msiSourceDir))
-                                        {
-                                            if (!alreadyCopied.Contains(Path.GetFileName(adjacentFile)))
-                                                CopyPackageFileWithProgress(adjacentFile, pkgDir);
-                                        }
-                                    }
+                                    foreach (string adjacentFile in msiPkg.GetAdjacentFiles())
+                                        CopyPackageFileWithProgress(adjacentFile, pkgDir);
                                 }
                             }
                             else
@@ -1337,7 +1324,7 @@ namespace SuiteCreatorAvalonia.Services
                     });
                 }
 
-                string? linkValResult = ValidateLinkedPackage(ps);
+                string? linkValResult = ValidateLinkedPackage(ps, _suiteCoreManager);
                 if (linkValResult != null)
                 {
                     validationErrors.Add(new SuiteValidationError
@@ -1473,10 +1460,12 @@ namespace SuiteCreatorAvalonia.Services
             }
         }
 
-        private string? ValidateLinkedPackage(PowerShell ps)
+        internal static string? ValidateLinkedPackage(PowerShell ps, SuiteCoreManager suiteCoreManager)
         {
             if (ps.LinkedPackageId is not Guid packageId) return null;
-            LinkablePackage? package = _suiteCoreManager.GetLinkablePackages().FirstOrDefault(p => p.Id == packageId);
+            if (suiteCoreManager.GetPackages().FirstOrDefault(p => p.Id == packageId) is MSIPkg { IncludeAdjacentFiles: false } msi)
+                return $"PowerShell script '{ps.ScriptName}' is linked to MSI package '{msi.Name}', which no longer has 'Include adjacent files' turned on.";
+            LinkablePackage? package = suiteCoreManager.GetLinkablePackages().FirstOrDefault(p => p.Id == packageId);
             if (package == null)
                 return $"PowerShell script '{ps.ScriptName}' is linked to a package that is no longer in the suite.";
             if (package.Files.Count == 0)
@@ -1549,21 +1538,8 @@ namespace SuiteCreatorAvalonia.Services
                         }
                         if (msiPkg.IncludeAdjacentFiles)
                         {
-                            string? msiSourceDir = Path.GetDirectoryName(msiPkg.MSIPath);
-                            if (!string.IsNullOrWhiteSpace(msiSourceDir) && Directory.Exists(msiSourceDir))
-                            {
-                                HashSet<string> alreadyCounted = new(StringComparer.OrdinalIgnoreCase)
-                                {
-                                    Path.GetFileName(msiPkg.MSIPath),
-                                    msiPkg.TransformsPath != null ? Path.GetFileName(msiPkg.TransformsPath) : string.Empty,
-                                    msiPkg.PatchPath != null ? Path.GetFileName(msiPkg.PatchPath) : string.Empty
-                                };
-                                foreach (string adjacentFile in Directory.GetFiles(msiSourceDir))
-                                {
-                                    if (!alreadyCounted.Contains(Path.GetFileName(adjacentFile)))
-                                        total += new FileInfo(adjacentFile).Length;
-                                }
-                            }
+                            foreach (string adjacentFile in msiPkg.GetAdjacentFiles())
+                                total += new FileInfo(adjacentFile).Length;
                         }
                         break;
                     case MSIRemoval msiRem when msiRem.RepairOldProductOnFailure && !string.IsNullOrWhiteSpace(msiRem.RepairMsiPath) && File.Exists(msiRem.RepairMsiPath):

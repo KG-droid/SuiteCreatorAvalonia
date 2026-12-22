@@ -16,7 +16,7 @@ namespace SuiteCreatorAvalonia.Models.Events
         // contains a "Support" subfolder — the script is launched with this as its working directory.
         public string? SupportFilesDir { get; set; }
 
-        // The Other / Other Removal package whose bundled files this script works on (null when not linked).
+        // The package (Other, Other Removal, or MSI with adjacent files) whose bundled files this script works on (null when not linked).
         // When set, the script runs with that package's folder as its working directory.
         public Guid? LinkedPackageId { get; set; }
 
