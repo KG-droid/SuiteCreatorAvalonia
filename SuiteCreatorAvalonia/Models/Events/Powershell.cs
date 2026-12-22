@@ -25,6 +25,7 @@ namespace SuiteCreatorAvalonia.Models.Events
                     : null,
                 ScriptArgs = ScriptArgs,
                 Context = Context,
+                LinkedPackageId = LinkedPackageId,
                 Schedules = Schedules.ConvertAll(s => s.Clone()),
             };
         }
@@ -45,6 +46,7 @@ namespace SuiteCreatorAvalonia.Models.Events
                 : null;
             ScriptArgs = powershell.ScriptArgs;
             Context = powershell.Context;
+            LinkedPackageId = powershell.LinkedPackageId;
             Schedules = powershell.Schedules.ConvertAll(s => s.Clone());
         }
 

@@ -145,6 +145,10 @@ namespace SuiteCreatorAvalonia.ViewModels
             {
                 items.Add(SuiteUsageItem.ForEvent(evt, s => s.EventStageId == SelectedPackage.Id));
             }
+            foreach (PowerShell script in _coreManager.GetScriptsLinkedToPackage(SelectedPackage.Id))
+            {
+                items.Add(SuiteUsageItem.ForLinkedScript(script));
+            }
             PackageUsages = items;
             UsagesPopupOpen = true;
         }

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using SuiteCreatorAvalonia.Enums;
 using SuiteCreatorAvalonia.Models.Common;
 using SuiteCreatorAvalonia.Models.Common.TreeNodes;
+using SuiteCreatorAvalonia.Models.Package;
 using SuiteCreatorAvalonia.Services;
 using SuiteCreatorAvalonia.Tools;
 using System;
@@ -75,6 +76,36 @@ namespace SuiteCreatorAvalonia.ViewModels
 
         /// <summary>Supporting files and the test-run action are editing/execution actions, not relevant to a read-only view.</summary>
         public bool CanAddSupportingFiles => !IsRuleMode && !IsReadOnly;
+
+        /// <summary>The packages in the suite that hold a set of files a script can work on (Other and Other Removal).</summary>
+        [ObservableProperty]
+        private IReadOnlyList<LinkablePackage> _linkablePackages = new List<LinkablePackage>();
+
+        /// <summary>The package whose folder the script runs in, or null when it isn't linked to one.</summary>
+        [ObservableProperty]
+        private LinkablePackage? _linkedPackage;
+
+        [ObservableProperty]
+        private FileSystemNode? _selectedPackageFile;
+
+        public bool HasLinkedPackage => LinkedPackage != null;
+
+        /// <summary>Inserting a file path only makes sense when the script is typed here, not when it's a linked ps1 file.</summary>
+        public bool CanInsertPackageFile => HasLinkedPackage && !IsEditorReadOnly;
+
+        public string LinkedPackageNote
+        {
+            get
+            {
+                string note = "The script runs from this package's folder, so its files are at paths like \".\\MyConfig.xml\". To change files before they are used, schedule the script before the package.";
+                if (HasSupportingFiles)
+                    note += " Your supporting files are at \"$PSScriptRoot\\MyExampleFile.json\".";
+                if (Context == Contexts.User)
+                    note += " In User context the script can read the package's files but not change them, use System for that.";
+                return note;
+            }
+        }
+
         [ObservableProperty]
         private ObservableCollection<string> _missingFiles = new();
 
@@ -91,11 +122,30 @@ namespace SuiteCreatorAvalonia.ViewModels
             OnPropertyChanged(nameof(IsEditorReadOnly));
             OnPropertyChanged(nameof(CanLinkScript));
             OnPropertyChanged(nameof(CanUnlinkScript));
+            OnPropertyChanged(nameof(CanInsertPackageFile));
+        }
+
+        partial void OnLinkedPackageChanged(LinkablePackage? value)
+        {
+            SelectedPackageFile = null;
+            OnPropertyChanged(nameof(HasLinkedPackage));
+            OnPropertyChanged(nameof(CanInsertPackageFile));
+        }
+
+        partial void OnHasSupportingFilesChanged(bool value)
+        {
+            OnPropertyChanged(nameof(LinkedPackageNote));
+        }
+
+        partial void OnContextChanged(Contexts? value)
+        {
+            OnPropertyChanged(nameof(LinkedPackageNote));
         }
 
         partial void OnIsReadOnlyChanged(bool value)
         {
             OnPropertyChanged(nameof(IsEditorReadOnly));
+            OnPropertyChanged(nameof(CanInsertPackageFile));
             OnPropertyChanged(nameof(CanLinkScript));
             OnPropertyChanged(nameof(CanUnlinkScript));
             OnPropertyChanged(nameof(CanAddSupportingFiles));
@@ -151,6 +201,21 @@ namespace SuiteCreatorAvalonia.ViewModels
             MissingFilesPopupOpen = true;
         }
 
+        /// <summary>Offers the suite's packages for linking, and selects the one the script is already linked to (if any).</summary>
+        public void SetLinkablePackages(IReadOnlyList<LinkablePackage> packages, Guid? linkedPackageId)
+        {
+            LinkablePackages = packages;
+            LinkedPackage = packages.FirstOrDefault(p => p.Id == linkedPackageId);
+        }
+
+        /// <summary>The selected package file as a path relative to the folder the script runs in, or null if nothing is selected.</summary>
+        public string? GetSelectedPackageFilePath()
+        {
+            if (LinkedPackage == null || SelectedPackageFile == null) return null;
+            string? relativePath = LinkedPackage.GetRelativePath(SelectedPackageFile);
+            return string.IsNullOrWhiteSpace(relativePath) ? null : $".\\{relativePath}";
+        }
+
         public void LoadScript()
         {
             if (string.IsNullOrWhiteSpace(FilePath))
@@ -189,6 +254,12 @@ namespace SuiteCreatorAvalonia.ViewModels
         public async void UnlinkScript()
         {
             FilePath = null;
+        }
+
+        [RelayCommand]
+        public void UnlinkPackage()
+        {
+            LinkedPackage = null;
         }
 
         [RelayCommand]
@@ -259,15 +330,30 @@ namespace SuiteCreatorAvalonia.ViewModels
             }
             // Run it the way the suite does on the device (Windows PowerShell 5.1, -File, the output a rule
             // reads), not with the PowerShell 7 SDK in this process, so Test can't pass a script that fails there.
-            string workingDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            string testDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             try
             {
-                Directory.CreateDirectory(workingDirectory);
+                IsScriptRunning = true;
+                Directory.CreateDirectory(testDirectory);
+                string workingDirectory = testDirectory;
+                string scriptDirectory = testDirectory;
+                if (LinkedPackage != null)
+                {
+                    // As on the device: the package's folder is the working directory, and the script sits with its
+                    // supporting files. This is a copy, so a test never changes the packager's own source files.
+                    IReadOnlyList<FileSystemNode> packageFiles = LinkedPackage.Files;
+                    workingDirectory = Path.Combine(testDirectory, "Package");
+                    scriptDirectory = Path.Combine(testDirectory, "Script");
+                    Directory.CreateDirectory(workingDirectory);
+                    Directory.CreateDirectory(scriptDirectory);
+                    string packageDirectory = workingDirectory;
+                    await Task.Run(() => SuiteBuilder.CopyFileSystemNodes(packageFiles, packageDirectory));
+                }
                 foreach (FileSystemNode file in SupportingFiles)
                 {
-                    File.Copy(file.FullPath, Path.Combine(workingDirectory, file.Name!), true);
+                    File.Copy(file.FullPath, Path.Combine(scriptDirectory, file.Name!), true);
                 }
-                string scriptPath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.ps1");
+                string scriptPath = Path.Combine(scriptDirectory, $"{Guid.NewGuid()}.ps1");
                 await File.WriteAllTextAsync(scriptPath, ScriptDoc.Text);
 
                 string args = IsRuleMode || string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " " + ScriptArgs;
@@ -282,7 +368,6 @@ namespace SuiteCreatorAvalonia.ViewModels
                     CreateNoWindow = true
                 };
 
-                IsScriptRunning = true;
                 using Process process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Windows PowerShell.");
                 Task<string> stdout = process.StandardOutput.ReadToEndAsync();
                 Task<string> stderr = process.StandardError.ReadToEndAsync();
@@ -318,9 +403,9 @@ namespace SuiteCreatorAvalonia.ViewModels
             finally
             {
                 IsScriptRunning = false;
-                if (Directory.Exists(workingDirectory))
+                if (Directory.Exists(testDirectory))
                 {
-                    try { Directory.Delete(workingDirectory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    try { Directory.Delete(testDirectory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
         }

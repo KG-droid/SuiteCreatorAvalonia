@@ -51,6 +51,11 @@ namespace SuiteExecutor
 
                     if (!string.IsNullOrWhiteSpace(ps.SupportFilesDir))
                         SetUserReadExecutePermissions(ps.SupportFilesDir);
+
+                    // Deliberately read-only: the package itself may go on to run as SYSTEM from this folder,
+                    // so letting users change its files would let them run their own code elevated.
+                    if (!string.IsNullOrWhiteSpace(ps.LinkedPackageDir))
+                        SetUserReadExecutePermissions(ps.LinkedPackageDir);
                 }
             }
         }

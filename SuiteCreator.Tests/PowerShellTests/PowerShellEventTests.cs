@@ -84,5 +84,53 @@ public sealed class PowerShellEventTests : IDisposable
         Assert.Contains("about to fail", LogText);
     }
 
+    [Fact]
+    public void A_script_linked_to_a_package_fails_instead_of_running_elsewhere_when_the_package_files_are_missing()
+    {
+        PowerShellExecEvent ev = Event("Write-Output 'should not run'");
+        ev.LinkedPackageId = Guid.NewGuid();
+
+        Assert.Throws<DirectoryNotFoundException>(ev.ExecuteEvent);
+        Assert.DoesNotContain("should not run", LogText);
+    }
+
+    [AdminFact]
+    public void An_embedded_script_linked_to_a_package_amends_its_files_using_a_supporting_file() => RunLinkedToPackage(useScriptFile: false);
+
+    [AdminFact]
+    public void A_script_file_linked_to_a_package_amends_its_files_using_a_supporting_file() => RunLinkedToPackage(useScriptFile: true);
+
+    private void RunLinkedToPackage(bool useScriptFile)
+    {
+        const string script = "param($Name)\n(Get-ChildItem -Recurse -File).Name\nGet-Content \"$PSScriptRoot\\new.txt\" | Set-Content .\\conf\\app.txt\nWrite-Output \"Hello $Name\"";
+        string config = _dir.CreateFile(@"Package\conf\app.txt", "old");
+        File.WriteAllText(Path.Combine(_supportDir, "new.txt"), "new");
+        string? scriptPath = useScriptFile ? _dir.CreateFile("linked.ps1", script) : null;
+        PowerShellExecEvent ev = Event(useScriptFile ? null : script, args: "-Name World", scriptPath: scriptPath);
+        ev.LinkedPackageId = Guid.NewGuid();
+        ev.LinkedPackageDir = Path.Combine(_dir.Path, "Package");
+
+        ev.ExecuteEvent();
+
+        Assert.Equal("new", File.ReadAllText(config).Trim());
+        Assert.Contains("Hello World", LogText);
+        // Neither the script nor the launcher's own files are ever put in the package or left behind.
+        Assert.Contains("app.txt", LogText);
+        Assert.DoesNotContain(".wrapper.ps1", LogText);
+        Assert.Equal([config], Directory.GetFiles(ev.LinkedPackageDir, "*", SearchOption.AllDirectories));
+        Assert.Equal(["new.txt"], Directory.GetFiles(_supportDir).Select(Path.GetFileName));
+    }
+
+    [AdminFact]
+    public void A_non_zero_exit_code_from_a_script_linked_to_a_package_fails_the_event()
+    {
+        PowerShellExecEvent ev = Event("exit 5");
+        ev.LinkedPackageId = Guid.NewGuid();
+        ev.LinkedPackageDir = Path.GetDirectoryName(_dir.CreateFile(@"Package\app.txt"));
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(ev.ExecuteEvent);
+        Assert.Contains("exited with code 5", ex.Message);
+    }
+
     public void Dispose() => _dir.Dispose();
 }

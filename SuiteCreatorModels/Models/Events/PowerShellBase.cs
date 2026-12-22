@@ -1,4 +1,5 @@
 ﻿using AvaloniaEdit.Document;
+using Newtonsoft.Json;
 using SuiteCreatorAvalonia.Enums;
 
 namespace SuiteCreatorAvalonia.Models.Events
@@ -14,6 +15,16 @@ namespace SuiteCreatorAvalonia.Models.Events
         // Populated at runtime by SuiteExecutor path resolution when the deployed script package
         // contains a "Support" subfolder — the script is launched with this as its working directory.
         public string? SupportFilesDir { get; set; }
+
+        // The Other / Other Removal package whose bundled files this script works on (null when not linked).
+        // When set, the script runs with that package's folder as its working directory.
+        public Guid? LinkedPackageId { get; set; }
+
+        // Populated at runtime by SuiteExecutor path resolution from LinkedPackageId. Never stored, as it is
+        // only valid for the suite root the current run was started from.
+        [JsonIgnore]
+        public string? LinkedPackageDir { get; set; }
+
         public override PowerShellBase Clone()
         {
             return new PowerShellBase
@@ -25,6 +36,8 @@ namespace SuiteCreatorAvalonia.Models.Events
                 ScriptArgs = ScriptArgs,
                 Context = Context,
                 SupportFilesDir = SupportFilesDir,
+                LinkedPackageId = LinkedPackageId,
+                LinkedPackageDir = LinkedPackageDir,
                 Schedules = Schedules.ConvertAll(s => s.Clone()),
             };
         }
@@ -41,6 +54,8 @@ namespace SuiteCreatorAvalonia.Models.Events
             ScriptArgs = powershell.ScriptArgs;
             Context = powershell.Context;
             SupportFilesDir = powershell.SupportFilesDir;
+            LinkedPackageId = powershell.LinkedPackageId;
+            LinkedPackageDir = powershell.LinkedPackageDir;
             Schedules = powershell.Schedules.ConvertAll(s => s.Clone());
         }
         public override string? Validate()

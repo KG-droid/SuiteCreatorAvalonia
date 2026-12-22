@@ -423,6 +423,7 @@ namespace SuiteCreatorAvalonia.Services
                 ScriptDoc = ps.ScriptDoc,
                 ScriptArgs = ps.ScriptArgs,
                 Context = ps.Context,
+                LinkedPackageId = ps.LinkedPackageId,
                 Schedules = ps.Schedules.Select(s => s).ToList()
             }).ToList();
             suiteExecConfig.RegistryEvents = suiteCoreManager.GetRegistryEvents().Select(reg => new SuiteOperations.Events.RegExecEvent(log)
@@ -1333,6 +1334,16 @@ namespace SuiteCreatorAvalonia.Services
                         ObjectForError = ps
                     });
                 }
+
+                string? linkValResult = ValidateLinkedPackage(ps);
+                if (linkValResult != null)
+                {
+                    validationErrors.Add(new SuiteValidationError
+                    {
+                        Message = linkValResult,
+                        ObjectForError = ps
+                    });
+                }
             }
 
             // Validate RegistryEvents
@@ -1458,6 +1469,17 @@ namespace SuiteCreatorAvalonia.Services
                 _validationReport = null;
                 return null;
             }
+        }
+
+        private string? ValidateLinkedPackage(PowerShell ps)
+        {
+            if (ps.LinkedPackageId is not Guid packageId) return null;
+            LinkablePackage? package = _suiteCoreManager.GetLinkablePackages().FirstOrDefault(p => p.Id == packageId);
+            if (package == null)
+                return $"PowerShell script '{ps.ScriptName}' is linked to a package that is no longer in the suite.";
+            if (package.Files.Count == 0)
+                return $"PowerShell script '{ps.ScriptName}' is linked to package '{package.Name}', which has no files.";
+            return null;
         }
 
         // Only MSI and Other packages can actually execute a Rollback (see Suite.Execution.Package.cs
@@ -1590,7 +1612,7 @@ namespace SuiteCreatorAvalonia.Services
             return total;
         }
 
-        private static void CopyFileSystemNodes(IEnumerable<FileSystemNode> nodes, string destinationRoot, Action<long>? onFileCopied = null, CancellationToken cancellationToken = default)
+        internal static void CopyFileSystemNodes(IEnumerable<FileSystemNode> nodes, string destinationRoot, Action<long>? onFileCopied = null, CancellationToken cancellationToken = default)
         {
             if (nodes == null) return;
             foreach (var node in nodes)

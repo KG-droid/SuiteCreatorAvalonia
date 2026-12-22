@@ -2,6 +2,7 @@ using AvaloniaEdit.Document;
 using SuiteCreator.Tests.Helpers;
 using SuiteCreatorAvalonia.Enums;
 using SuiteCreatorAvalonia.Models.Common.TreeNodes;
+using SuiteCreatorAvalonia.Models.Package;
 using SuiteCreatorAvalonia.Models.Rules;
 using SuiteCreatorAvalonia.ViewModels;
 
@@ -113,6 +114,46 @@ public class PowerShellTestButtonTests
         Assert.Equal("support file content", vm.ScriptOutput);
         Assert.True(File.Exists(data));
     }
+
+    [Fact]
+    public async Task A_script_linked_to_a_package_runs_in_a_copy_of_its_files()
+    {
+        using TempDir dir = new();
+        string config = dir.CreateFile(@"conf\app.txt", "old");
+        string support = dir.CreateFile("new.txt", "new");
+        LinkablePackage package = PackageWith(new FileSystemNode(Path.Combine(dir.Path, "conf"), [new FileSystemNode(config)]));
+        PowerShellWindowViewModel vm = new()
+        {
+            ScriptDoc = new TextDocument("Get-Content .\\conf\\app.txt; Copy-Item \"$PSScriptRoot\\new.txt\" .\\conf\\app.txt; Get-Content .\\conf\\app.txt"),
+        };
+        vm.SupportingFiles.Add(new FileSystemNode(support));
+        vm.SetLinkablePackages([package], package.Id);
+
+        await vm.TestPowerShellScript();
+
+        Assert.Equal($"old{Environment.NewLine}new", vm.ScriptOutput);
+        Assert.Equal("old", File.ReadAllText(config));
+    }
+
+    [Fact]
+    public void A_picked_package_file_is_given_relative_to_the_package_folder()
+    {
+        FileSystemNode file = new(@"C:\Source\conf\app.txt");
+        LinkablePackage package = PackageWith(new FileSystemNode(@"C:\Source\setup.exe"), new FileSystemNode(@"C:\Source\conf", [file]));
+        PowerShellWindowViewModel vm = new();
+        vm.SetLinkablePackages([package], package.Id);
+        Assert.Null(vm.GetSelectedPackageFilePath());
+
+        vm.SelectedPackageFile = file;
+
+        Assert.Equal(@".\conf\app.txt", vm.GetSelectedPackageFilePath());
+        Assert.True(vm.CanInsertPackageFile);
+        vm.UnlinkPackage();
+        Assert.False(vm.CanInsertPackageFile);
+    }
+
+    private static LinkablePackage PackageWith(params FileSystemNode[] files) =>
+        new(Guid.NewGuid(), "Package", "Install", [new FileSystemNode("PackageRoot", [.. files])]);
 
     [Fact]
     public async Task An_empty_script_does_nothing()

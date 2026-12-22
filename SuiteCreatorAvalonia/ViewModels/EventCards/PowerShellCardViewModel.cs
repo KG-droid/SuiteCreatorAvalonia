@@ -44,6 +44,9 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
         [ObservableProperty]
         private Enums.Contexts? _context = Enums.Contexts.System;
 
+        [ObservableProperty]
+        private Guid? _linkedPackageId;
+
         public PowerShellCardViewModel() : this(
             new PowerShell(),
             new SuiteCoreManager())
@@ -90,7 +93,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             editPSBrowseBtn.Tag = MaterialIconKind.Powershell.ToString();
             editPSBrowseBtn.Command = new RelayCommand(() => OpenPSModalWindow());
             ToolTip.SetTip(editPSBrowseBtn, "Manage PowerShell script");
-            Help.Annotate(editPSBrowseBtn, "Manage script", "Opens the script editor: write a script inline, or link an external .ps1 file, add supporting files, and choose which user context it runs as.");
+            Help.Annotate(editPSBrowseBtn, "Manage script", "Opens the script editor: write a script inline, or link an external .ps1 file, add supporting files, link it to a package's files, and choose which user context it runs as.");
             Grid.SetColumn(editPSBrowseBtn, currentColumn);
             mainGrid.Children.Add(editPSBrowseBtn);
             mainGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Auto));
@@ -161,9 +164,28 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
                 mainGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Auto));
                 currentColumn++;
             }
-            else
-            {
 
+            string? linkedPackageName = LinkedPackageId is Guid packageId && !Design.IsDesignMode
+                ? _coreManager.GetLinkablePackages().FirstOrDefault(p => p.Id == packageId)?.Name
+                : null;
+            if (linkedPackageName != null)
+            {
+                // Linked Package
+                TextBlock packageHeaderTextBlock = new();
+                packageHeaderTextBlock.Text = "Runs in files of:";
+                packageHeaderTextBlock.Margin = new Thickness(0, 0, 5, 0);
+                mainGrid.Children.Add(packageHeaderTextBlock);
+                Grid.SetColumn(packageHeaderTextBlock, currentColumn);
+                mainGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Auto));
+                currentColumn++;
+
+                TextBlock packageNameTextBlock = new();
+                packageNameTextBlock.Text = linkedPackageName;
+                packageNameTextBlock.Margin = new Thickness(0, 0, 10, 0);
+                mainGrid.Children.Add(packageNameTextBlock);
+                Grid.SetColumn(packageNameTextBlock, currentColumn);
+                mainGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Auto));
+                currentColumn++;
             }
 
             CardInnerView = mainGrid;
@@ -185,6 +207,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             vm.ScriptName = ScriptName;
             vm.ScriptArgs = ScriptArgs;
             vm.Context = Context;
+            vm.SetLinkablePackages(_coreManager.GetLinkablePackages(), LinkedPackageId);
             Window parent = TopLevel.GetTopLevel(CardInnerView) as Window;
             psWindow.Height = parent.Height * 0.8;
             psWindow.Width = parent.Width * 0.8;
@@ -195,6 +218,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             ScriptName = vm.ScriptName;
             ScriptArgs = vm.ScriptArgs;
             Context = vm.Context;
+            LinkedPackageId = vm.LinkedPackage?.Id;
             ScriptPath = vm.FilePath;
             if (string.IsNullOrWhiteSpace(ScriptPath))
             {
@@ -222,6 +246,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
                 ScriptDoc = ps.ScriptDoc;
                 SupportingFiles = ps.SupportingFiles;
                 Context = ps.Context;
+                LinkedPackageId = ps.LinkedPackageId;
                 Schedules.Clear();
                 Schedules.AddRange(ps.Schedules);
                 // Ensure that the EventStage and Condition in each Schedule is the same instance as in SuiteStages/SuiteConditions for the ComboBox binding to work correctly.
@@ -242,6 +267,7 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
                 ps.ScriptDoc = ScriptDoc;
                 ps.SupportingFiles = SupportingFiles;
                 ps.Context = Context;
+                ps.LinkedPackageId = LinkedPackageId;
                 ps.Schedules = Schedules.ToList();
                 if (!Design.IsDesignMode)
                     _coreManager.UpdatePowerShellEvent(ps);

@@ -47,7 +47,7 @@ namespace SuiteCreatorAvalonia.Services
             AddEventSection(sections, EventTabMappings.Extensions, config.ExtensionEvents, DescribeExtensionEvent, stageNames, ref eventCount);
             AddEventSection(sections, EventTabMappings.ServiceClosures, config.ServiceClosureEvents, DescribeServiceClosureEvent, stageNames, ref eventCount);
             AddEventSection(sections, EventTabMappings.Shortcuts, config.ShortcutEvents, DescribeShortcutEvent, stageNames, ref eventCount);
-            AddEventSection(sections, EventTabMappings.PSScripts, config.PowerShellEvents, DescribePowerShellEvent, stageNames, ref eventCount);
+            AddEventSection(sections, EventTabMappings.PSScripts, config.PowerShellEvents, ps => DescribePowerShellEvent(ps, stageNames), stageNames, ref eventCount);
             AddEventSection(sections, EventTabMappings.Drivers, config.DriverEvents, DescribeDriverEvent, stageNames, ref eventCount);
             AddEventSection(sections, EventTabMappings.Fonts, config.FontEvents, DescribeFontEvent, stageNames, ref eventCount);
 
@@ -521,11 +521,13 @@ namespace SuiteCreatorAvalonia.Services
             return NewEventItem(title, EventTabMappings.Shortcuts, details);
         }
 
-        private static SuiteConfigItem DescribePowerShellEvent(PowerShellExecEvent ps)
+        private static SuiteConfigItem DescribePowerShellEvent(PowerShellExecEvent ps, Dictionary<Guid, string> stageNames)
         {
             List<SuiteConfigDetail> details = new List<SuiteConfigDetail>();
             Add(details, "Arguments", ps.ScriptArgs);
             Add(details, "Context", HumaniseNullable(ps.Context));
+            if (ps.LinkedPackageId is Guid linkedPackageId)
+                Add(details, "Runs in files of", stageNames.TryGetValue(linkedPackageId, out string? packageName) ? packageName : linkedPackageId.ToString());
             string? scriptText = ps.ScriptDoc?.Text;
             if (!string.IsNullOrWhiteSpace(scriptText))
             {

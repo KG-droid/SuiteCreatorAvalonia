@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:AvaloniaEdit="using:AvaloniaEdit"
 	xmlns:helpers="using:SuiteCreatorAvalonia.Helpers"
+	xmlns:pkg="using:SuiteCreatorAvalonia.Models.Package"
 	xmlns:enums="using:SuiteCreatorAvalonia.Enums"
 	xmlns:system="clr-namespace:System;assembly=System.Runtime"
     mc:Ignorable="d"
@@ -95,6 +96,56 @@
 				IsVisible="{Binding CanAddSupportingFiles}"
 				Margin="5"/>
 			<Button
+				Name="LinkPackage_Button"
+				Classes="IconButton"
+				Tag="PackageVariant"
+				ToolTip.Tip="Link to package files"
+				IsVisible="{Binding CanAddSupportingFiles}"
+				Margin="5">
+				<Button.Flyout>
+					<Flyout Placement="BottomEdgeAlignedRight">
+						<StackPanel
+							Spacing="8"
+							MaxWidth="350">
+							<TextBlock
+								Classes="FieldName"
+								Text="Link to package files"/>
+							<TextBlock
+								TextWrapping="Wrap"
+								Text="Choose the package whose folder the script should run in, so it can access and change that package's files."/>
+							<TextBlock
+								IsVisible="{Binding !LinkablePackages.Count}"
+								TextWrapping="Wrap"
+								Text="There are no Other or Other Removal packages in this suite yet."/>
+							<ScrollViewer MaxHeight="300">
+								<ItemsControl ItemsSource="{Binding LinkablePackages}">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate DataType="{x:Type pkg:LinkablePackage}">
+											<Button
+												Click="LinkPackage_Click"
+												HorizontalAlignment="Stretch"
+												HorizontalContentAlignment="Left"
+												Margin="0,2"
+												Padding="8,6">
+												<StackPanel>
+													<TextBlock
+														TextWrapping="Wrap"
+														Text="{Binding Name}"/>
+													<TextBlock
+														Text="{Binding TypeLabel}"
+														FontSize="10"
+														Opacity="0.7"/>
+												</StackPanel>
+											</Button>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</ScrollViewer>
+						</StackPanel>
+					</Flyout>
+				</Button.Flyout>
+			</Button>
+			<Button
 				Click="ClosePSWindow"
 				Classes="IconButton"
 				ToolTip.Tip="Close"
@@ -147,7 +198,7 @@
 
 		<Grid
 			Name="TextEditor_Grid"
-			RowDefinitions="Auto,*,Auto"
+			RowDefinitions="Auto,*,Auto,Auto"
 			Grid.Row="2">
 
 			<!-- Play Button and Progress -->
@@ -165,6 +216,52 @@
 					ToolTip.Tip="Test the PowerShell script"
 					Foreground="Green"
 					Margin="5"/>
+				<Button
+					Name="InsertPackageFile_Button"
+					Classes="IconButton"
+					Tag="FilePlus"
+					VerticalAlignment="Top"
+					Width="35"
+					Height="35"
+					IsVisible="{Binding CanInsertPackageFile}"
+					ToolTip.Tip="Insert the path of a package file"
+					Margin="5">
+					<Button.Flyout>
+						<Flyout Placement="BottomEdgeAlignedLeft">
+							<StackPanel
+								Spacing="8"
+								MinWidth="250"
+								MaxWidth="450">
+								<TextBlock
+									Classes="FieldName"
+									Text="Insert package file path"/>
+								<TextBlock
+									IsVisible="{Binding !LinkedPackage.Files.Count, FallbackValue=False}"
+									TextWrapping="Wrap"
+									Text="This package has no files yet."/>
+								<TreeView
+									ItemsSource="{Binding LinkedPackage.Files}"
+									SelectedItem="{Binding SelectedPackageFile}"
+									DoubleTapped="PackageFiles_DoubleTapped"
+									MaxHeight="350">
+									<TreeView.ItemTemplate>
+										<TreeDataTemplate
+											ItemsSource="{Binding SubNodes}">
+											<TextBlock
+												ToolTip.Tip="{Binding FullPath}"
+												Text="{Binding Name}"/>
+										</TreeDataTemplate>
+									</TreeView.ItemTemplate>
+								</TreeView>
+								<Button
+									Click="InsertPackageFile_Click"
+									HorizontalAlignment="Right"
+									IsEnabled="{Binding SelectedPackageFile, Converter={x:Static ObjectConverters.IsNotNull}}"
+									Content="Insert"/>
+							</StackPanel>
+						</Flyout>
+					</Button.Flyout>
+				</Button>
 				<ProgressBar
 					IsVisible="{Binding IsScriptRunning}"
 					MinWidth="50"
@@ -210,6 +307,39 @@
 						ToolTip.Tip="Edit script in PowerShell ISE"
 						Margin="5,0,0,0"/>
 				</WrapPanel>
+			</Grid>
+
+			<!-- Linked Package -->
+			<Grid
+				Name="LinkedPackage_Grid"
+				IsVisible="{Binding HasLinkedPackage}"
+				Margin="10"
+				Grid.Row="3"
+				RowDefinitions="Auto,Auto"
+				ColumnDefinitions="Auto,10,*">
+				<TextBlock
+					Classes="FieldName"
+					VerticalAlignment="Center"
+					Text="Linked Package:"
+					Grid.Column="0"/>
+				<WrapPanel
+					Grid.Column="2">
+					<TextBlock
+						Text="{Binding LinkedPackage.Name}"
+						TextWrapping="Wrap"
+						VerticalAlignment="Center"/>
+					<Button
+						Classes="IconButton"
+						Tag="Close"
+						Command="{Binding UnlinkPackageCommand}"
+						ToolTip.Tip="Unlink from package files"
+						Margin="5,0,0,0"/>
+				</WrapPanel>
+				<TextBlock
+					Grid.Row="1"
+					Grid.ColumnSpan="3"
+					TextWrapping="Wrap"
+					Text="{Binding LinkedPackageNote}"/>
 			</Grid>
 		</Grid>
 
@@ -277,6 +407,7 @@
 			<TextBlock
 				TextWrapping="Wrap"
 				Grid.Row="2"
+				IsVisible="{Binding !HasLinkedPackage}"
 				TextAlignment="Center"
 				HorizontalAlignment="Stretch"
 				Margin="10,0,10,0">

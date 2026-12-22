@@ -874,6 +874,7 @@ namespace SuiteCreatorAvalonia.Services
                     SupportingFiles = supportingFiles,
                     Schedules = psEvent.Schedules?.Select(s => s.Clone()).ToList() ?? new List<Schedule>(),
                     Context = psEvent.Context,
+                    LinkedPackageId = psEvent.LinkedPackageId,
                 });
             }
         }

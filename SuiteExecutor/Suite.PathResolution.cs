@@ -372,6 +372,21 @@ namespace SuiteExecutor
                         ps.SupportFilesDir = supportDir;
                         _log.WriteLog($"Resolved PowerShell support files directory for '{ps.ScriptName}': {supportDir}", "PathResolution", Log.Severity.Info);
                     }
+
+                    if (ps.LinkedPackageId is Guid linkedPackageId)
+                    {
+                        string linkedPackageDir = GetResolvedPackageDirectory(linkedPackageId);
+                        if (Directory.Exists(linkedPackageDir))
+                        {
+                            ps.LinkedPackageDir = linkedPackageDir;
+                            _log.WriteLog($"Resolved linked package folder for PowerShell script '{ps.ScriptName}': {linkedPackageDir}", "PathResolution", Log.Severity.Info);
+                        }
+                        else
+                        {
+                            // Only an error if the script actually gets to run (see PowerShellExecEvent).
+                            _log.WriteLog($"Linked package folder not found for PowerShell script '{ps.ScriptName}': {linkedPackageDir}", "PathResolution", Log.Severity.Warning);
+                        }
+                    }
                 }
             }
 

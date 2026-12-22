@@ -1,9 +1,12 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using AvaloniaEdit.Document;
 using AvaloniaEdit.Highlighting;
+using SuiteCreatorAvalonia.Models.Package;
 using SuiteCreatorAvalonia.ViewModels;
 using System;
 
@@ -26,6 +29,45 @@ public partial class PowerShellWindow : Window
             Editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("PowerShellDark");
         }
     }
+
+    private void LinkPackage_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PowerShellWindowViewModel vm) return;
+        if (sender is not Button { DataContext: LinkablePackage package }) return;
+        vm.LinkedPackage = package;
+        LinkPackage_Button.Flyout?.Hide();
+    }
+
+    private void InsertPackageFile_Click(object? sender, RoutedEventArgs e)
+    {
+        InsertSelectedPackageFile();
+    }
+
+    private void PackageFiles_DoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // Double-tapping a folder expands it, so only files are inserted this way.
+        if (DataContext is PowerShellWindowViewModel { SelectedPackageFile.IsFile: true })
+            InsertSelectedPackageFile();
+    }
+
+    /// <summary>Puts the picked file's path at the caret (replacing any selected text), as a quoted string unless the caret already follows a quote.</summary>
+    private void InsertSelectedPackageFile()
+    {
+        if (DataContext is not PowerShellWindowViewModel vm || !vm.CanInsertPackageFile) return;
+        string? path = vm.GetSelectedPackageFilePath();
+        if (path == null) return;
+
+        TextDocument document = Editor.Document;
+        int start = Editor.SelectionLength > 0 ? Editor.SelectionStart : Editor.CaretOffset;
+        bool followsQuote = start > 0 && document.GetCharAt(start - 1) is '"' or '\'';
+        string text = followsQuote ? path : $"'{path.Replace("'", "''")}'";
+        document.Replace(start, Editor.SelectionLength, text);
+        Editor.CaretOffset = start + text.Length;
+
+        InsertPackageFile_Button.Flyout?.Hide();
+        Editor.Focus();
+    }
+
     private void ClosePSWindow(object sender, RoutedEventArgs e)
     {
         if (DataContext is PowerShellWindowViewModel pVM)

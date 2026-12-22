@@ -24,6 +24,7 @@ namespace SuiteExecutor
             CopyPopupFiles();
 
             SuiteExecConfig uninstallSuiteConfig = CreateUninstallSuiteConfig();
+            CopyUninstallLinkedPackageFiles(uninstallSuiteConfig);
             string uninstallSuiteConfigPath = Path.Combine(_uninstallMediaPath, "SuiteConfig.scfg");
             uninstallSuiteConfig.ToJson(uninstallSuiteConfigPath);
 
@@ -61,6 +62,36 @@ namespace SuiteExecutor
                 {
                     CopyPackageFileForUninstall(sourcePackagePath, destinationPackagePath, package, relativeFilePath);
                 }
+            }
+        }
+
+        // A PowerShell event linked to a package runs inside that package's folder, and can touch any file in
+        // it, so an event that is still scheduled in the uninstall config needs the whole folder staged - not
+        // just the files the package's own uninstall command uses.
+        private void CopyUninstallLinkedPackageFiles(SuiteExecConfig uninstallSuiteConfig)
+        {
+            IEnumerable<Guid> linkedPackageIds = uninstallSuiteConfig.PowerShellEvents
+                .Select(ps => ps.LinkedPackageId)
+                .OfType<Guid>()
+                .Distinct();
+
+            foreach (Guid packageId in linkedPackageIds)
+            {
+                string sourcePackagePath = GetExistingPackageDirectory(packageId);
+                if (string.IsNullOrWhiteSpace(sourcePackagePath))
+                {
+                    _log.WriteLog($"Skipping uninstall file copy for script-linked package '{packageId}' because package source folder was not found.", "Execution", Log.Severity.Warning);
+                    continue;
+                }
+
+                string destinationPackagePath = Path.Combine(_uninstallMediaPath, "Packages", packageId.ToString());
+                foreach (string sourceFile in Directory.GetFiles(sourcePackagePath, "*", SearchOption.AllDirectories))
+                {
+                    string destinationFile = Path.Combine(destinationPackagePath, Path.GetRelativePath(sourcePackagePath, sourceFile));
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinationFile)!);
+                    File.Copy(sourceFile, destinationFile, true);
+                }
+                _log.WriteLog($"Copied files of script-linked package for uninstall: {destinationPackagePath}", "Execution", Log.Severity.Info);
             }
         }
 

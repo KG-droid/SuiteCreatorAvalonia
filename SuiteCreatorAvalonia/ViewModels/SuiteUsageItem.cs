@@ -41,6 +41,15 @@ namespace SuiteCreatorAvalonia.ViewModels
             };
         }
 
+        public static SuiteUsageItem ForLinkedScript(PowerShell script) => new SuiteUsageItem
+        {
+            Event = script,
+            Title = string.IsNullOrWhiteSpace(script.ScriptName) ? EventTabMappings.PSScripts.Header : script.ScriptName,
+            SubTitle = "Linked to this package's files",
+            IconKind = EventTabMappings.PSScripts.IconKind,
+            IconColor = EventTabMappings.PSScripts.IconColor,
+        };
+
         public static SuiteUsageItem ForEvent(EventCore evt, Guid ruleSetId) =>
             ForEvent(evt, s => s.Condition != null && s.Condition.Id == ruleSetId);
     }

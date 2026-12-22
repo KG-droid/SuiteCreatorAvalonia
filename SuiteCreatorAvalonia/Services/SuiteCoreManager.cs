@@ -407,6 +407,12 @@ namespace SuiteCreatorAvalonia.Services
                     throw new InvalidOperationException($"Cannot remove package \"{matching.Name}\" as it is used as a run point by one or more {string.Join(", ", eventTypeNames)} events.");
                 }
 
+                List<PowerShell> linkedScripts = GetScriptsLinkedToPackage(matching.Id);
+                if (linkedScripts.Count > 0)
+                {
+                    throw new InvalidOperationException($"Cannot remove package \"{matching.Name}\" as its files are linked to by these PS Scripts: {string.Join(", ", linkedScripts.Select(s => s.ScriptName))}.");
+                }
+
                 List<(Guid Id, string Suffix)> candidateRuleSets = new();
                 if (matching.RequirementRuleSetId is Guid reqRuleSetId) candidateRuleSets.Add((reqRuleSetId, PkgRequirementSuffix));
                 if (matching is OtherBase otherPkg && otherPkg.DetectionRuleSetId is Guid detRuleSetId) candidateRuleSets.Add((detRuleSetId, PkgDetectionSuffix));
@@ -649,6 +655,33 @@ namespace SuiteCreatorAvalonia.Services
             return GetAllEvents()
                 .Where(c => c.Schedules.Any(s => s.EventStageId == packageId))
                 .ToList();
+        }
+
+        /// <summary>Every PowerShell event that runs inside the given package's files.</summary>
+        internal List<PowerShell> GetScriptsLinkedToPackage(Guid packageId)
+        {
+            return _suiteConfig.PowerShellEvents
+                .Where(p => p.LinkedPackageId == packageId)
+                .ToList();
+        }
+
+        /// <summary>The packages a PowerShell script can be linked to: only the Other types hold a set of files.</summary>
+        internal List<LinkablePackage> GetLinkablePackages()
+        {
+            List<LinkablePackage> linkable = new();
+            foreach (PackageBase pkg in GetPackages())
+            {
+                switch (pkg)
+                {
+                    case OtherPkg other:
+                        linkable.Add(new LinkablePackage(other.Id, other.Name, "Install", other.Files));
+                        break;
+                    case OtherRemovalPkg otherRemoval:
+                        linkable.Add(new LinkablePackage(otherRemoval.Id, otherRemoval.Name, "Removal", otherRemoval.Files));
+                        break;
+                }
+            }
+            return linkable;
         }
 
         internal const string PkgRequirementSuffix = " (Pkg Req)";

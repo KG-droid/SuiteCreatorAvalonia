@@ -32,6 +32,17 @@ namespace SuiteOperations.Events
         {
             _log.WriteLog($"Running PowerShell: {ScriptName}");
 
+            // A linked script is written to change files relative to its package's folder, so never let it run
+            // against some other directory just because that folder is missing.
+            bool isPackageLinked = LinkedPackageId != null;
+            if (isPackageLinked && (string.IsNullOrWhiteSpace(LinkedPackageDir) || !Directory.Exists(LinkedPackageDir)))
+            {
+                string linkError = $"PowerShell script '{ScriptName}' is linked to package {LinkedPackageId}, but that package's files were not found.";
+                _log.WriteLog(linkError, "PowerShellExecEvent", Log.Severity.Error);
+                throw new DirectoryNotFoundException(linkError);
+            }
+            bool hasSupportFiles = !string.IsNullOrWhiteSpace(SupportFilesDir);
+
             // Prefer an actual script file on disk (the normal deployed case, resolved by SuiteExecutor
             // path resolution) so the script is launched with -File rather than inlined into -Command,
             // which is fragile for anything beyond trivial scripts and is required to run it as another user.
@@ -45,15 +56,31 @@ namespace SuiteOperations.Events
                     throw new InvalidOperationException("No PowerShell script provided.");
                 }
 
-                string tempDir = !string.IsNullOrWhiteSpace(SupportFilesDir) ? SupportFilesDir : Path.GetTempPath();
+                string tempDir = Path.GetTempPath();
+                if (hasSupportFiles)
+                    tempDir = SupportFilesDir!;
+                else if (isPackageLinked && Context != Contexts.System)
+                    tempDir = LinkedPackageDir!; // Users can't read SYSTEM's temp folder, but have been granted read on this one
                 scriptFilePath = Path.Combine(tempDir, $"{Guid.NewGuid()}.ps1");
                 File.WriteAllText(scriptFilePath, ScriptDoc.Text);
                 isTempScript = true;
             }
+            else if (isPackageLinked && hasSupportFiles)
+            {
+                // The working directory is the package, so the script reaches its supporting files through
+                // $PSScriptRoot. Run a copy from the support folder so that works the same as for an embedded script.
+                string scriptCopyPath = Path.Combine(SupportFilesDir!, $"{Guid.NewGuid()}.ps1");
+                File.Copy(scriptFilePath, scriptCopyPath);
+                scriptFilePath = scriptCopyPath;
+                isTempScript = true;
+            }
 
-            string workingDirectory = !string.IsNullOrWhiteSpace(SupportFilesDir)
-                ? SupportFilesDir
-                : Path.GetDirectoryName(scriptFilePath) ?? string.Empty;
+            string scriptDirectory = Path.GetDirectoryName(scriptFilePath) ?? string.Empty;
+            string workingDirectory = isPackageLinked ? LinkedPackageDir!
+                : hasSupportFiles ? SupportFilesDir!
+                : scriptDirectory;
+            if (isPackageLinked)
+                _log.WriteLog($"Script is linked to a package, running in its folder: {workingDirectory}");
 
             string arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptFilePath}\"{(string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " " + ScriptArgs)}";
 
@@ -61,7 +88,9 @@ namespace SuiteOperations.Events
             {
                 if (Context == Contexts.System)
                 {
-                    RunAsSystem(scriptFilePath, workingDirectory);
+                    // Keep the launcher and output files out of a linked package's folder, so the script only
+                    // ever sees (and changes) the package's own files.
+                    RunAsSystem(scriptFilePath, workingDirectory, isPackageLinked ? scriptDirectory : workingDirectory);
                 }
                 else // User context: run as the actual logged-on user(s), not the SYSTEM service account
                 {
@@ -82,14 +111,14 @@ namespace SuiteOperations.Events
             }
         }
 
-        private void RunAsSystem(string scriptFilePath, string workingDirectory)
+        private void RunAsSystem(string scriptFilePath, string workingDirectory, string launcherDirectory)
         {
             // UseShellExecute+Verb=runas is required for the elevation prompt, but that combination means
             // Windows can't give us redirected std handles for the child process. Instead, wrap the script
             // in a small launcher that redirects its own success stream (i.e. Write-Output) to a file, and
             // tail that file on a background thread so lines show up in the suite log while the script runs.
-            string outputFilePath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.pswrite-output.log");
-            string wrapperPath = Path.Combine(workingDirectory, $"{Guid.NewGuid()}.wrapper.ps1");
+            string outputFilePath = Path.Combine(launcherDirectory, $"{Guid.NewGuid()}.pswrite-output.log");
+            string wrapperPath = Path.Combine(launcherDirectory, $"{Guid.NewGuid()}.wrapper.ps1");
             // The script runs in its own powershell.exe -File so its exit code reaches the wrapper's "exit": run
             // with "&" in the wrapper, the script's "exit 3" only ends the script and powershell.exe returns 0.
             // --% passes ScriptArgs through untouched, as the User context and the Creator's Test button do.

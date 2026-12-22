@@ -244,11 +244,11 @@
 				<StackPanel Spacing="8">
 					<TextBlock
 						Classes="FieldName"
-						Text="Events using this package as a run point"/>
+						Text="Events using this package"/>
 					<TextBlock
 						IsVisible="{Binding !PackageUsages.Count}"
 						TextWrapping="Wrap"
-						Text="No events currently run relative to this package's stage point."/>
+						Text="No events currently run relative to this package's stage point, and no scripts are linked to its files."/>
 					<ScrollViewer MaxHeight="340">
 						<ItemsControl ItemsSource="{Binding PackageUsages}">
 							<ItemsControl.ItemTemplate>

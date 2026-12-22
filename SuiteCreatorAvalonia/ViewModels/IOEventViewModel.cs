@@ -233,6 +233,13 @@ namespace SuiteCreatorAvalonia.ViewModels
                     if (result != null)
                     {
                         PowerShell newEvent = _suiteCoreMgr.NewPowerShellEvent();
+                        // A script linked to a package is there to change its files, so start it off running just
+                        // before that package rather than at the usual End stage, when it would be too late.
+                        Stage? linkedStage = result.LinkedPackageId is Guid linkedPackageId
+                            ? _suiteCoreMgr.GetStages()?.FirstOrDefault(s => s.Id == linkedPackageId)
+                            : null;
+                        if (linkedStage != null)
+                            newEvent.Schedules.First().EventStage = linkedStage;
                         result.Id = newEvent.Id;
                         result.Schedules = newEvent.Schedules;
                         _suiteCoreMgr.UpdatePowerShellEvent(result);
@@ -486,6 +493,7 @@ namespace SuiteCreatorAvalonia.ViewModels
         {
             Window psWindow = new PowerShellWindow();
             PowerShellWindowViewModel pvm = new PowerShellWindowViewModel();
+            pvm.SetLinkablePackages(_suiteCoreMgr.GetLinkablePackages(), null);
             Window parent = TopLevel.GetTopLevel(ItemsControl) as Window;
             psWindow.Height = parent.Height * 0.8;
             psWindow.Width = parent.Width * 0.8;
@@ -499,6 +507,8 @@ namespace SuiteCreatorAvalonia.ViewModels
                     ScriptDoc = pvm.ScriptDoc,
                     ScriptName = pvm.ScriptName,
                     ScriptPath = pvm.FilePath,
+                    ScriptArgs = pvm.ScriptArgs,
+                    LinkedPackageId = pvm.LinkedPackage?.Id,
                     SupportingFiles = pvm.SupportingFiles
                 };
             }
