@@ -345,6 +345,7 @@ namespace SuiteOperations.Package
                 IsRemoveFamily = Rollback.IsRemoveFamily,
                 LegacyLongFilePath = Rollback.LegacyLongFilePath,
                 LogPath = Rollback.LogPath,
+                RestartBehavior = Rollback.RestartBehavior,
                 Properties = Rollback.Properties?.Select(p => p.Clone()).ToList(),
                 ProductCode = (Rollback as MSIExec)?.ProductCode ?? ProductCode,
                 UpgradeCode = (Rollback as MSIExec)?.UpgradeCode ?? UpgradeCode,

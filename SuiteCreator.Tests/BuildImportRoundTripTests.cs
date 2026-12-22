@@ -28,6 +28,9 @@ public class BuildImportRoundTripTests
     private const string DerivedAtBuild = "derived at build time from other fields";
     private const string NotUsedByRemoval = "shared with install packages through OtherCore, but OtherRemovalExec never reads it";
 
+    private const string CheckedSeparately = "see Every_property_of_a_rollback_survives_build_and_import";
+    private const string NotUsedByRollback = "a rollback package has no such option; it's the main package's that counts";
+
     public sealed record Case(
         Func<object> Create,
         Action<SuiteProjectConfig, object> Add,
@@ -138,6 +141,30 @@ public class BuildImportRoundTripTests
             typeof(PowerShellExecEvent),
             new() { ["ScriptPath"] = BundledPath, ["SupportFilesDir"] = RuntimeState }),
 
+        ["MSIPkg"] = new(
+            () =>
+            {
+                MSIPkg p = ModelFiller.Fill(new MSIPkg());
+                (p.MSIPath, p.TransformsPath, p.PatchPath) = (TestPackageFiles.Msi, null, null);
+                return p;
+            },
+            (c, o) => c.Packages.Add((PackageBase)o),
+            c => c.Packages.Single(),
+            typeof(MSIExec),
+            new() { ["Rollback"] = CheckedSeparately }),
+
+        ["MSIxPkg"] = new(
+            () =>
+            {
+                MSIxPkg p = ModelFiller.Fill(new MSIxPkg());
+                p.MSIxPath = TestPackageFiles.Msix;
+                return p;
+            },
+            (c, o) => c.Packages.Add((PackageBase)o),
+            c => c.Packages.Single(),
+            typeof(MSIxExec),
+            new() { ["Rollback"] = CheckedSeparately, ["MSIxFile"] = BundledPath }),
+
         ["MSIRemoval"] = new(
             () => ModelFiller.Fill(new MSIRemoval()),
             (c, o) => c.Packages.Add((PackageBase)o),
@@ -225,11 +252,33 @@ public class BuildImportRoundTripTests
         }
     }
 
-    // Types the project can hold that have no round-trip case, each with the reason.
-    private static readonly Dictionary<Type, string> NotCovered = new()
+    [Fact]
+    public async Task Every_property_of_a_rollback_survives_build_and_import()
     {
-        [typeof(MSIPkg)] = "the builder reads the real .msi for its codes",
-        [typeof(MSIxPkg)] = "the builder reads the real .msix for its package names",
+        using TempDir work = new();
+        MSIPkg msiRollback = ModelFiller.Fill(new MSIPkg());
+        (msiRollback.MSIPath, msiRollback.TransformsPath, msiRollback.PatchPath) = (TestPackageFiles.Msi, null, null);
+        MSIxPkg msixRollback = ModelFiller.Fill(new MSIxPkg());
+        msixRollback.MSIxPath = TestPackageFiles.Msix;
+        SuiteProjectConfig project = new();
+        project.Packages.Add(new MSIPkg { Name = "MSI", MSIPath = TestPackageFiles.Msi, Rollback = msiRollback });
+        project.Packages.Add(new MSIxPkg { Name = "MSIX", MSIxPath = TestPackageFiles.Msix, Rollback = msixRollback });
+        AddRuleSetsReferencedBy(msiRollback, project);
+        AddRuleSetsReferencedBy(msixRollback, project);
+
+        SuiteProjectConfig imported = await SuitePipeline.RoundTripAsync(project, work.Path);
+
+        List<string> diffs = PropertyComparer.Differences(msiRollback, imported.Packages.OfType<MSIPkg>().Single().Rollback!, typeof(MSI), RollbackNotRoundTripped.Keys)
+            .Select(d => "MSI rollback." + d)
+            .Concat(PropertyComparer.Differences(msixRollback, imported.Packages.OfType<MSIxPkg>().Single().Rollback!, typeof(MSIx), RollbackNotRoundTripped.Keys).Select(d => "MSIX rollback." + d))
+            .ToList();
+        Assert.True(diffs.Count == 0, "Rollback settings lost in build -> import:\n  " + string.Join("\n  ", diffs));
+    }
+
+    private static readonly Dictionary<string, string> RollbackNotRoundTripped = new()
+    {
+        ["RemoveOnSuiteRemoval"] = NotUsedByRollback,
+        ["MSIxFile"] = BundledPath,
     };
 
     [Fact]
@@ -238,12 +287,12 @@ public class BuildImportRoundTripTests
         HashSet<Type> covered = Cases.Values.Select(c => c.Create().GetType()).ToHashSet();
 
         List<string> missing = ProjectModelTypes()
-            .Where(t => !covered.Contains(t) && !NotCovered.ContainsKey(t))
+            .Where(t => !covered.Contains(t))
             .Select(t => t.FullName!)
             .ToList();
 
         Assert.True(missing.Count == 0,
-            "Add a case to BuildImportRoundTripTests.Cases (or to NotCovered, with the reason) for:\n  " + string.Join("\n  ", missing));
+            "Add a case to BuildImportRoundTripTests.Cases for:\n  " + string.Join("\n  ", missing));
     }
 
     // Event types come from SuiteProjectConfig's collections. Package types are every concrete PackageBase

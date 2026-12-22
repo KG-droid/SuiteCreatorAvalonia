@@ -161,6 +161,8 @@ namespace SuiteCreatorAvalonia.Services
                             IsRemoveFamily = msiPkg.IsRemoveFamily,
                             LegacyLongFilePath = msiPkg.LegacyLongFilePath,
                             LogPath = msiPkg.LogPath,
+                            RestartBehavior = msiPkg.RestartBehavior,
+                            RemoveOnSuiteRemoval = msiPkg.RemoveOnSuiteRemoval,
                             Properties = msiPkg.Properties?.Select(p => p.Clone()).ToList(),
                             EstimatedInstallSeconds = msiPkg.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = msiPkg.EstimatedUninstallSeconds,
@@ -179,6 +181,7 @@ namespace SuiteCreatorAvalonia.Services
                                     IsRemoveFamily = msiPkg.Rollback.IsRemoveFamily,
                                     LegacyLongFilePath = msiPkg.Rollback.LegacyLongFilePath,
                                     LogPath = msiPkg.Rollback.LogPath,
+                                    RestartBehavior = msiPkg.Rollback.RestartBehavior,
                                     Properties = msiPkg.Rollback.Properties?.Select(p => p.Clone()).ToList(),
                                     EstimatedInstallSeconds = msiPkg.Rollback.EstimatedInstallSeconds,
                                     EstimatedUninstallSeconds = msiPkg.Rollback.EstimatedUninstallSeconds
@@ -208,6 +211,7 @@ namespace SuiteCreatorAvalonia.Services
                             IsDeferInUse = msixPkg.IsDeferInUse,
                             HasDependents = msixPkg.HasDependents,
                             Dependents = msixPkg.Dependents != null ? new List<string>(msixPkg.Dependents) : null,
+                            RemoveOnSuiteRemoval = msixPkg.RemoveOnSuiteRemoval,
                             EstimatedInstallSeconds = msixPkg.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = msixPkg.EstimatedUninstallSeconds,
                             Rollback = !string.IsNullOrWhiteSpace(msixPkg.Rollback?.MSIxFile)

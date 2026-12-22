@@ -462,6 +462,7 @@ namespace SuiteCreatorAvalonia.Services
                                 IsRemoveFamily = msiExec.Rollback.IsRemoveFamily,
                                 LegacyLongFilePath = msiExec.Rollback.LegacyLongFilePath,
                                 LogPath = msiExec.Rollback.LogPath,
+                                RestartBehavior = msiExec.Rollback.RestartBehavior,
                                 Properties = msiExec.Rollback.Properties?.Select(p => p.Clone()).ToList(),
                                 EstimatedInstallSeconds = msiExec.Rollback.EstimatedInstallSeconds,
                                 EstimatedUninstallSeconds = msiExec.Rollback.EstimatedUninstallSeconds,
@@ -521,6 +522,7 @@ namespace SuiteCreatorAvalonia.Services
                             IsDeferInUse = msixExec.IsDeferInUse,
                             HasDependents = msixExec.HasDependents,
                             Dependents = msixExec.Dependents != null ? new List<string>(msixExec.Dependents) : null,
+                            RemoveOnSuiteRemoval = msixExec.RemoveOnSuiteRemoval,
                             EstimatedInstallSeconds = msixExec.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = msixExec.EstimatedUninstallSeconds,
                         };
