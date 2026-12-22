@@ -693,16 +693,19 @@ namespace SuiteCreatorAvalonia.Services
 
         private static List<FileSystemNode> GetMsiFileNodes(MSIPkg msi)
         {
-            List<string?> files = new() { msi.MSIPath, msi.TransformsPath, msi.PatchPath };
+            List<FileSystemNode> nodes = new[] { msi.MSIPath, msi.TransformsPath, msi.PatchPath }
+                .Where(f => !string.IsNullOrWhiteSpace(f))
+                .Select(f => new FileSystemNode(f!))
+                .ToList();
             try
             {
-                if (msi.IncludeAdjacentFiles) files.AddRange(msi.GetAdjacentFiles());
+                if (msi.IncludeAdjacentFiles) nodes.AddRange(msi.GetAdjacentNodes());
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 AppLog.Warning($"Could not list the files next to {msi.MSIPath}: {ex.Message}", "PowerShell");
             }
-            return files.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => new FileSystemNode(f!)).ToList();
+            return nodes;
         }
 
         internal const string PkgRequirementSuffix = " (Pkg Req)";

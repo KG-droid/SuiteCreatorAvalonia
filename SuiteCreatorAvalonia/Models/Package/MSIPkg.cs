@@ -1,6 +1,8 @@
 ﻿using SuiteCreatorAvalonia.Models.Common;
+using SuiteCreatorAvalonia.Models.Common.TreeNodes;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 
@@ -41,18 +43,37 @@ namespace SuiteCreatorAvalonia.Models.Package
         }
 
         /// <summary>
-        /// The files next to the MSI, other than the MSI, transforms and patch themselves. These are what gets bundled
-        /// alongside it when <see cref="IncludeAdjacentFiles"/> is on.
+        /// The files and folders next to the MSI, other than the MSI, transforms and patch themselves. These are what
+        /// gets bundled alongside it when <see cref="IncludeAdjacentFiles"/> is on.
         /// </summary>
-        public List<string> GetAdjacentFiles()
+        public List<FileSystemNode> GetAdjacentNodes()
         {
             string? sourceDir = Path.GetDirectoryName(MSIPath);
-            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return new List<string>();
+            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return new List<FileSystemNode>();
 
             string?[] ownFileNames = { Path.GetFileName(MSIPath), Path.GetFileName(TransformsPath), Path.GetFileName(PatchPath) };
-            return Directory.GetFiles(sourceDir)
-                .Where(f => !ownFileNames.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))
+            // An imported suite has its rollback MSI in a Rollback folder next to this one. It's bundled as the rollback.
+            string rollbackDir = Path.Combine(sourceDir, "Rollback");
+            bool isRollbackDirOurs = Rollback is MSIPkg rollback
+                && string.Equals(Path.GetDirectoryName(rollback.MSIPath), rollbackDir, StringComparison.OrdinalIgnoreCase);
+
+            return GetNodes(new DirectoryInfo(sourceDir))
+                .Where(n => n.IsFile
+                    ? !ownFileNames.Contains(n.Name, StringComparer.OrdinalIgnoreCase)
+                    : !(isRollbackDirOurs && string.Equals(n.FullPath, rollbackDir, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
+        }
+
+        private static List<FileSystemNode> GetNodes(DirectoryInfo directory)
+        {
+            const FileAttributes hiddenSystem = FileAttributes.Hidden | FileAttributes.System;
+            List<FileSystemNode> nodes = directory.GetDirectories()
+                // Not links, which could loop, or Windows' own folders at the root of a drive (e.g. the recycle bin)
+                .Where(d => d.LinkTarget == null && (d.Attributes & hiddenSystem) != hiddenSystem)
+                .Select(d => new FileSystemNode(d.FullName, new ObservableCollection<FileSystemNode>(GetNodes(d))))
+                .ToList();
+            nodes.AddRange(directory.GetFiles().Select(f => new FileSystemNode(f.FullName)));
+            return nodes;
         }
 
         public override string? Validate()
@@ -69,9 +90,9 @@ namespace SuiteCreatorAvalonia.Models.Package
             {
                 return "The specified MSI file does not exist.";
             }
-            if (!string.IsNullOrWhiteSpace(PatchPath) && !Directory.Exists(PatchPath))
+            if (!string.IsNullOrWhiteSpace(PatchPath) && !File.Exists(PatchPath))
             {
-                return "Patch Path directory does not exist.";
+                return "The specified patch file does not exist.";
             }
             return base.Validate();
         }

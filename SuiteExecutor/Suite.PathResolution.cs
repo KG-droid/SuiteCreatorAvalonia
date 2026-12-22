@@ -122,65 +122,41 @@ namespace SuiteExecutor
                 return;
             }
 
-            string[] msiFiles = Directory.GetFiles(packageDir, "*.msi");
-            if (msiFiles.Length > 0)
+            (msi.MSIFile, msi.TransformsFile, msi.PatchFile) = FindMSIFiles(msi, packageDir);
+            _log.WriteLog($"Resolved files for MSI '{msi.Name}': MSI: {msi.MSIFile ?? "not found"}, transforms: {msi.TransformsFile ?? "none"}, patch: {msi.PatchFile ?? "none"}", "PathResolution", Log.Severity.Info);
+
+            string rollbackDir = Path.Combine(packageDir, "Rollback");
+            if (msi.Rollback == null || !Directory.Exists(rollbackDir)) return;
+
+            (msi.RollbackMSIFile, msi.RollbackTransformsFile, msi.RollbackPatchFile) = FindMSIFiles(msi.Rollback as MSIExec, rollbackDir);
+            _log.WriteLog($"Resolved rollback files for MSI '{msi.Name}': MSI: {msi.RollbackMSIFile ?? "not found"}, transforms: {msi.RollbackTransformsFile ?? "none"}, patch: {msi.RollbackPatchFile ?? "none"}", "PathResolution", Log.Severity.Info);
+
+            if (msi.Rollback is MSIExec rollbackExec && File.Exists(msi.RollbackMSIFile))
             {
-                msi.MSIFile = msiFiles[0];
-                _log.WriteLog($"Resolved MSI file for '{msi.Name}': {msi.MSIFile}", "PathResolution", Log.Severity.Info);
+                Hashtable rollbackProps = MSITools.GetMSIProperties(msi.RollbackMSIFile);
+                rollbackExec.ProductCode = rollbackProps["ProductCode"] as string;
+                rollbackExec.UpgradeCode = rollbackProps["UpgradeCode"] as string;
+                rollbackExec.Architecture = MSITools.GetMSISummaryInfoFromMSI(msi.RollbackMSIFile).Is64Bit()
+                    ? System.Runtime.InteropServices.Architecture.X64
+                    : System.Runtime.InteropServices.Architecture.X86;
+                _log.WriteLog($"Resolved rollback ProductCode/UpgradeCode for '{msi.Name}': {rollbackExec.ProductCode} / {rollbackExec.UpgradeCode}", "PathResolution", Log.Severity.Info);
+            }
+        }
+
+        // The folder can hold other MSI, transforms and patch files when adjacent files are included, so use the ones
+        // named in the config and never guess: running the wrong one would install something the packager didn't pick.
+        // Suites built before the names were stored have none, so fall back to the first of each as they always have.
+        private static (string? MSI, string? Transforms, string? Patch) FindMSIFiles(MSIExec? built, string directory)
+        {
+            if (string.IsNullOrWhiteSpace(built?.MSIFile))
+            {
+                return (Directory.GetFiles(directory, "*.msi").FirstOrDefault(),
+                    Directory.GetFiles(directory, "*.mst").FirstOrDefault(),
+                    Directory.GetFiles(directory, "*.msp").FirstOrDefault());
             }
 
-            string[] mstFiles = Directory.GetFiles(packageDir, "*.mst");
-            if (mstFiles.Length > 0)
-            {
-                msi.TransformsFile = mstFiles[0];
-                _log.WriteLog($"Resolved MST file for '{msi.Name}': {msi.TransformsFile}", "PathResolution", Log.Severity.Info);
-            }
-
-            string[] mspFiles = Directory.GetFiles(packageDir, "*.msp");
-            if (mspFiles.Length > 0)
-            {
-                msi.PatchFile = mspFiles[0];
-                _log.WriteLog($"Resolved MSP file for '{msi.Name}': {msi.PatchFile}", "PathResolution", Log.Severity.Info);
-            }
-
-            if (msi.Rollback != null)
-            {
-                string rollbackDir = Path.Combine(packageDir, "Rollback");
-                if (Directory.Exists(rollbackDir))
-                {
-                    string[] rollbackMsiFiles = Directory.GetFiles(rollbackDir, "*.msi");
-                    if (rollbackMsiFiles.Length > 0)
-                    {
-                        msi.RollbackMSIFile = rollbackMsiFiles[0];
-                        _log.WriteLog($"Resolved rollback MSI file for '{msi.Name}': {msi.RollbackMSIFile}", "PathResolution", Log.Severity.Info);
-
-                        if (msi.Rollback is MSIExec rollbackExec)
-                        {
-                            Hashtable rollbackProps = MSITools.GetMSIProperties(msi.RollbackMSIFile);
-                            rollbackExec.ProductCode = rollbackProps["ProductCode"] as string;
-                            rollbackExec.UpgradeCode = rollbackProps["UpgradeCode"] as string;
-                            rollbackExec.Architecture = MSITools.GetMSISummaryInfoFromMSI(msi.RollbackMSIFile).Is64Bit()
-                                ? System.Runtime.InteropServices.Architecture.X64
-                                : System.Runtime.InteropServices.Architecture.X86;
-                            _log.WriteLog($"Resolved rollback ProductCode/UpgradeCode for '{msi.Name}': {rollbackExec.ProductCode} / {rollbackExec.UpgradeCode}", "PathResolution", Log.Severity.Info);
-                        }
-                    }
-
-                    string[] rollbackMstFiles = Directory.GetFiles(rollbackDir, "*.mst");
-                    if (rollbackMstFiles.Length > 0)
-                    {
-                        msi.RollbackTransformsFile = rollbackMstFiles[0];
-                        _log.WriteLog($"Resolved rollback MST file for '{msi.Name}': {msi.RollbackTransformsFile}", "PathResolution", Log.Severity.Info);
-                    }
-
-                    string[] rollbackMspFiles = Directory.GetFiles(rollbackDir, "*.msp");
-                    if (rollbackMspFiles.Length > 0)
-                    {
-                        msi.RollbackPatchFile = rollbackMspFiles[0];
-                        _log.WriteLog($"Resolved rollback MSP file for '{msi.Name}': {msi.RollbackPatchFile}", "PathResolution", Log.Severity.Info);
-                    }
-                }
-            }
+            string? InDirectory(string? file) => string.IsNullOrWhiteSpace(file) ? null : Path.Combine(directory, Path.GetFileName(file));
+            return (InDirectory(built.MSIFile), InDirectory(built.TransformsFile), InDirectory(built.PatchFile));
         }
 
         private void ResolveMSIRemovalExecRepairPath(MSIRemovalExec msiRem, string packageDir)

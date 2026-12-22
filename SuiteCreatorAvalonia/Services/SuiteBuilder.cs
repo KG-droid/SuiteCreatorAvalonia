@@ -151,6 +151,10 @@ namespace SuiteCreatorAvalonia.Services
                             Id = msiPkg.Id,
                             Name = msiPkg.Name,
                             RequirementRuleSetId = msiPkg.RequirementRuleSetId,
+                            // Names only, so the device knows which of the bundled files to use without the paths on this machine
+                            MSIFile = GetBundledFileName(msiPkg.MSIPath),
+                            TransformsFile = GetBundledFileName(msiPkg.TransformsPath),
+                            PatchFile = GetBundledFileName(msiPkg.PatchPath),
                             SecureTransforms = msiPkg.SecureTransforms,
                             Context = msiPkg.Context,
                             IsCreateLog = msiPkg.IsCreateLog,
@@ -166,6 +170,9 @@ namespace SuiteCreatorAvalonia.Services
                                     Id = msiPkg.Rollback.Id,
                                     Name = msiPkg.Rollback.Name,
                                     RequirementRuleSetId = msiPkg.Rollback.RequirementRuleSetId,
+                                    MSIFile = GetBundledFileName((msiPkg.Rollback as MSIPkg)?.MSIPath),
+                                    TransformsFile = GetBundledFileName((msiPkg.Rollback as MSIPkg)?.TransformsPath),
+                                    PatchFile = GetBundledFileName((msiPkg.Rollback as MSIPkg)?.PatchPath),
                                     SecureTransforms = msiPkg.Rollback.SecureTransforms,
                                     Context = msiPkg.Rollback.Context,
                                     IsCreateLog = msiPkg.Rollback.IsCreateLog,
@@ -682,8 +689,7 @@ namespace SuiteCreatorAvalonia.Services
                                     CopyPackageFileWithProgress(msiPkg.PatchPath, pkgDir);
                                 if (msiPkg.IncludeAdjacentFiles)
                                 {
-                                    foreach (string adjacentFile in msiPkg.GetAdjacentFiles())
-                                        CopyPackageFileWithProgress(adjacentFile, pkgDir);
+                                    CopyFileSystemNodes(msiPkg.GetAdjacentNodes(), pkgDir, ReportPackageProgress, cancellationToken);
                                 }
                             }
                             else
@@ -700,6 +706,8 @@ namespace SuiteCreatorAvalonia.Services
                                     CopyPackageFileWithProgress(msiRollbackPkg.TransformsPath, rollbackDir);
                                 if (!string.IsNullOrWhiteSpace(msiRollbackPkg.PatchPath) && File.Exists(msiRollbackPkg.PatchPath))
                                     CopyPackageFileWithProgress(msiRollbackPkg.PatchPath, rollbackDir);
+                                if (msiRollbackPkg.IncludeAdjacentFiles)
+                                    CopyFileSystemNodes(msiRollbackPkg.GetAdjacentNodes(), rollbackDir, ReportPackageProgress, cancellationToken);
                             }
                             break;
                         case MSIRemoval msiRem:
@@ -1460,6 +1468,8 @@ namespace SuiteCreatorAvalonia.Services
             }
         }
 
+        private static string? GetBundledFileName(string? path) => string.IsNullOrWhiteSpace(path) ? null : Path.GetFileName(path);
+
         internal static string? ValidateLinkedPackage(PowerShell ps, SuiteCoreManager suiteCoreManager)
         {
             if (ps.LinkedPackageId is not Guid packageId) return null;
@@ -1535,11 +1545,12 @@ namespace SuiteCreatorAvalonia.Services
                                 total += new FileInfo(msiRollbackPkg.TransformsPath).Length;
                             if (!string.IsNullOrWhiteSpace(msiRollbackPkg.PatchPath) && File.Exists(msiRollbackPkg.PatchPath))
                                 total += new FileInfo(msiRollbackPkg.PatchPath).Length;
+                            if (msiRollbackPkg.IncludeAdjacentFiles)
+                                total += GetFileSystemNodesTotalBytes(msiRollbackPkg.GetAdjacentNodes());
                         }
                         if (msiPkg.IncludeAdjacentFiles)
                         {
-                            foreach (string adjacentFile in msiPkg.GetAdjacentFiles())
-                                total += new FileInfo(adjacentFile).Length;
+                            total += GetFileSystemNodesTotalBytes(msiPkg.GetAdjacentNodes());
                         }
                         break;
                     case MSIRemoval msiRem when msiRem.RepairOldProductOnFailure && !string.IsNullOrWhiteSpace(msiRem.RepairMsiPath) && File.Exists(msiRem.RepairMsiPath):

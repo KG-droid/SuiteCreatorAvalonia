@@ -443,17 +443,14 @@ namespace SuiteCreatorAvalonia.Services
                         string msiDir = GetPkgDir(msiExec.Id);
                         if (Directory.Exists(msiDir))
                         {
-                            msiPkg.MSIPath = Directory.GetFiles(msiDir, "*.msi").FirstOrDefault() ?? string.Empty;
-                            msiPkg.TransformsPath = Directory.GetFiles(msiDir, "*.mst").FirstOrDefault();
-                            msiPkg.PatchPath = Directory.GetFiles(msiDir, "*.msp").FirstOrDefault();
-                            // Not stored in the config, but the files are only there if it was turned on
-                            msiPkg.IncludeAdjacentFiles = msiPkg.GetAdjacentFiles().Count > 0;
+                            AssignMsiFiles(msiPkg, msiExec, msiDir);
+                            msiPkg.MSIPath ??= string.Empty;
                         }
                         if (msiExec.Rollback != null)
                         {
                             // Rollback is only ever built/serialized as a plain MSI (see SuiteBuilder), so its
                             // own MSIPath/TransformsPath/PatchPath must be recovered from the Rollback subfolder
-                            // rather than from the deserialized object, which never carries file paths.
+                            // (the deserialized object only carries the file names).
                             MSIPkg rollbackPkg = new MSIPkg
                             {
                                 Id = msiExec.Rollback.Id,
@@ -472,12 +469,14 @@ namespace SuiteCreatorAvalonia.Services
                             string rollbackDir = Path.Combine(msiDir, "Rollback");
                             if (Directory.Exists(rollbackDir))
                             {
-                                rollbackPkg.MSIPath = Directory.GetFiles(rollbackDir, "*.msi").FirstOrDefault();
-                                rollbackPkg.TransformsPath = Directory.GetFiles(rollbackDir, "*.mst").FirstOrDefault();
-                                rollbackPkg.PatchPath = Directory.GetFiles(rollbackDir, "*.msp").FirstOrDefault();
+                                AssignMsiFiles(rollbackPkg, msiExec.Rollback as MSIExec, rollbackDir);
                             }
                             msiPkg.Rollback = rollbackPkg;
                         }
+                        // Not stored in the config, but the files are only there if it was turned on
+                        msiPkg.IncludeAdjacentFiles = msiPkg.GetAdjacentNodes().Count > 0;
+                        if (msiPkg.Rollback is MSIPkg importedRollback)
+                            importedRollback.IncludeAdjacentFiles = importedRollback.GetAdjacentNodes().Count > 0;
                         newConfig.Packages.Add(msiPkg);
                         break;
                     }
@@ -676,6 +675,20 @@ namespace SuiteCreatorAvalonia.Services
                 return Directory.GetFiles(dir, searchPattern).FirstOrDefault();
             }
             return null;
+        }
+
+        // Suites built before the file names were stored only ever had one of each to find, unless adjacent files
+        // were included, so take the first as those suites do on the device.
+        private static void AssignMsiFiles(MSIPkg msiPkg, MSIExec? built, string dir)
+        {
+            bool hasNames = !string.IsNullOrWhiteSpace(built?.MSIFile);
+            string? Find(string? name, string pattern) => hasNames
+                ? (string.IsNullOrWhiteSpace(name) ? null : Path.Combine(dir, Path.GetFileName(name)))
+                : Directory.GetFiles(dir, pattern).FirstOrDefault();
+
+            msiPkg.MSIPath = Find(built?.MSIFile, "*.msi");
+            msiPkg.TransformsPath = Find(built?.TransformsFile, "*.mst");
+            msiPkg.PatchPath = Find(built?.PatchFile, "*.msp");
         }
 
         // OtherExec/OtherRemovalExec only serialize the PowerShell script's path within the package (see

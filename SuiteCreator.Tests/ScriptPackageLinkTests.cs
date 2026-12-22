@@ -47,19 +47,19 @@ public class ScriptPackageLinkTests
     }
 
     [Fact]
-    public void An_MSI_offers_its_own_files_and_those_next_to_it_but_not_subfolders()
+    public void An_MSI_offers_its_own_files_and_the_files_and_folders_next_to_it()
     {
         using TempDir dir = new();
         dir.CreateFile("config.xml");
-        dir.CreateFile(@"sub\other.txt"); // The builder only bundles files directly next to the MSI
+        dir.CreateFile(@"sub\other.txt");
         MSIPkg msi = new() { Name = "MSI", MSIPath = dir.CreateFile("app.msi"), TransformsPath = dir.CreateFile("app.mst"), IncludeAdjacentFiles = true };
         SuiteProjectConfig project = new();
         project.Packages.Add(msi);
 
         LinkablePackage package = Assert.Single(ManagerWith(project).GetLinkablePackages());
 
-        Assert.Equal(["app.msi", "app.mst", "config.xml"], package.Files.Select(f => f.Name).Order());
-        Assert.Equal("config.xml", package.GetRelativePath(package.Files.Single(f => f.Name == "config.xml")));
+        Assert.Equal(["app.msi", "app.mst", "config.xml", "sub"], package.Files.Select(f => f.Name).Order());
+        Assert.Equal(@"sub\other.txt", package.GetRelativePath(package.Files.Single(f => f.Name == "sub").SubNodes!.Single()));
     }
 
     [Fact]
