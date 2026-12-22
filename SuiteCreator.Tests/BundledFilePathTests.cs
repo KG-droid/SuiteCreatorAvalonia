@@ -89,4 +89,19 @@ public class BundledFilePathTests
         Assert.Equal(@"tools\x64\setup.exe", PickedPath(built.ExecutableEvents.Single().Command));
         Assert.EndsWith(@"\tools\x64\setup.exe", imported.ExecutableEvents.Single().Command!.OfType<FileVar>().Single().Node.FullPath);
     }
+
+    [Fact]
+    public void A_working_directory_browsed_for_in_an_older_project_keeps_its_full_path()
+    {
+        SuiteProjectConfig project = new();
+        project.ExecutableEvents.Add(new Executable
+        {
+            Command = [new LiteralText("app.exe")],
+            WorkingDIR = [new FileVar(new FileSystemNode(@"C:\Tools\App")), new LiteralText(string.Empty)],
+        });
+
+        List<VariableText> built = SuitePipeline.Build(project).ExecutableEvents.Single().WorkingDIR!;
+
+        Assert.Equal(@"C:\Tools\App", Assert.IsType<LiteralText>(built[0]).Value);
+    }
 }

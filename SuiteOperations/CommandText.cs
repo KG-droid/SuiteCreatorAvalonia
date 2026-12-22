@@ -27,5 +27,23 @@ namespace SuiteOperations
             }
             return command.ToString();
         }
+
+        /// <summary>
+        /// Joins the parts of a folder path, adding the separator between them if the packager hasn't, as File events
+        /// do. Null if there is no path.
+        /// </summary>
+        public static string? JoinPath(IEnumerable<VariableText>? parts)
+        {
+            string path = string.Empty;
+            foreach (VariableText part in parts ?? [])
+            {
+                string? value = part?.GetValue();
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                if (path.Length > 0 && !path.EndsWith('\\') && !value.StartsWith('\\'))
+                    path += '\\';
+                path += value;
+            }
+            return path.Length > 0 ? path : null;
+        }
     }
 }

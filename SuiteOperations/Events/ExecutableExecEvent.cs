@@ -29,18 +29,7 @@ namespace SuiteOperations.Events
         private void RunExecutable()
         {
             // Parse WorkingDIR and Command
-            string? workingDir = null;
-            if (WorkingDIR != null && WorkingDIR.Count > 0)
-            {
-                List<string> dirParts = new List<string>();
-                foreach (var v in WorkingDIR)
-                {
-                    string? val = v?.GetValue();
-                    if (!string.IsNullOrWhiteSpace(val))
-                        dirParts.Add(val);
-                }
-                workingDir = string.Join(" ", dirParts);
-            }
+            string? workingDir = CommandText.JoinPath(WorkingDIR);
 
             string? exePath = null;
             string? arguments = null;

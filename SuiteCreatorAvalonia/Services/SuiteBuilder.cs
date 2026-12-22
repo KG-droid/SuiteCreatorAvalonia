@@ -371,7 +371,9 @@ namespace SuiteCreatorAvalonia.Services
             {
                 Id = exe.Id,
                 Command = exe.Command?.Select(c => c is FileVar fv ? new RelativeFileVar(FileNodePath.GetBundledPath(fv.Node.FullPath, exe.TreeNodes)) : c).ToList(),
-                WorkingDIR = exe.WorkingDIR?.Select(w => w is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : w).ToList(),
+                // A folder on the device, not a bundled file, so its full path is kept. Projects saved before Browse
+                // filled it in as text hold it as a FileVar.
+                WorkingDIR = exe.WorkingDIR?.Select(w => w is FileVar fv ? new LiteralText(fv.Node.FullPath) : w).ToList(),
                 ContinueOnError = exe.ContinueOnError,
                 ContinueOnNotFound = exe.ContinueOnNotFound,
                 SecureParams = exe.SecureParams,

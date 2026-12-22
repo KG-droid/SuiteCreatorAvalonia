@@ -126,8 +126,8 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             workingDIRBrowseButton.Classes.Add("IconButton");
             workingDIRBrowseButton.Tag = "FolderPlus";
             workingDIRBrowseButton.Command = new RelayCommand(WorkingDIRPathBrowse);
-            ToolTip.SetTip(workingDIRBrowseButton, "Browse for a working DIR");
-            Help.Annotate(workingDIRBrowseButton, "Browse", "Browse for a working directory.");
+            ToolTip.SetTip(workingDIRBrowseButton, "Browse for a working DIR (the folder must exist on the device)");
+            Help.Annotate(workingDIRBrowseButton, "Browse", "Browse for a working directory. Its path is used as it is on the device, so pick a folder that will exist there.");
             Grid.SetColumn(workingDIRBrowseButton, 1);
             flyoutGrid.Children.Add(workingDIRBrowseButton);
 
@@ -216,11 +216,9 @@ namespace SuiteCreatorAvalonia.ViewModels.EventCards
             IEnumerable<string> result = (await this.OpenFolderDialogAsync(new FolderPickerOpenOptions() { AllowMultiple = false, Title = "Browse for a working directory" }));
             if (result != null && result.Any())
             {
-                _workingDirVM.VariablePath.Add(
-                    new FileVar(
-                        new FileSystemNode(result.First())
-                        )
-                    );
+                // Goes in as if typed: unlike a file picked for the command, the folder isn't bundled with the suite
+                _workingDirVM.VariablePath.Clear();
+                _workingDirVM.VariablePath.Add(new LiteralText(result.First()));
             }
         }
 
