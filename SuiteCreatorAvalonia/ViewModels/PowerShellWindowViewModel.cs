@@ -330,6 +330,8 @@ namespace SuiteCreatorAvalonia.ViewModels
             }
             // Run it the way the suite does on the device (Windows PowerShell 5.1, -File, the output a rule
             // reads), not with the PowerShell 7 SDK in this process, so Test can't pass a script that fails there.
+            // Read up front: a TextDocument can only be used from its own thread, which the awaits below may leave.
+            string scriptText = ScriptDoc.Text;
             string testDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             try
             {
@@ -354,7 +356,7 @@ namespace SuiteCreatorAvalonia.ViewModels
                     File.Copy(file.FullPath, Path.Combine(scriptDirectory, file.Name!), true);
                 }
                 string scriptPath = Path.Combine(scriptDirectory, $"{Guid.NewGuid()}.ps1");
-                await File.WriteAllTextAsync(scriptPath, ScriptDoc.Text);
+                await File.WriteAllTextAsync(scriptPath, scriptText);
 
                 string args = IsRuleMode || string.IsNullOrWhiteSpace(ScriptArgs) ? string.Empty : " " + ScriptArgs;
                 ProcessStartInfo psi = new ProcessStartInfo
