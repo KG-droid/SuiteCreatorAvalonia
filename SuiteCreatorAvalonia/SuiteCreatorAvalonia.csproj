@@ -23,9 +23,9 @@
 		<IsRidAgnostic>true</IsRidAgnostic>
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-		<Version>1.0.38</Version>
-		<AssemblyVersion>1.0.38</AssemblyVersion>
-		<FileVersion>1.0.38</FileVersion>
+		<Version>1.0.39</Version>
+		<AssemblyVersion>1.0.39</AssemblyVersion>
+		<FileVersion>1.0.39</FileVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
