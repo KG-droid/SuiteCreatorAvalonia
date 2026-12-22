@@ -28,7 +28,9 @@ namespace SuiteExecutor
             CopyUninstallLinkedPackageFiles(uninstallSuiteConfig);
             CopyUninstallPackageFiles();
             CopyUninstallRegistryFiles();
-            CopyUninstallPowerShellFiles(uninstallSuiteConfig);
+            CopyUninstallEventFiles("PowerShell", uninstallSuiteConfig.PowerShellEvents);
+            CopyUninstallEventFiles("Executable", uninstallSuiteConfig.ExecutableEvents);
+            MakeExecutablePathsRelative(uninstallSuiteConfig);
             CopyPopupFiles();
 
             string uninstallSuiteConfigPath = Path.Combine(_uninstallMediaPath, "SuiteConfig.scfg");
@@ -96,27 +98,45 @@ namespace SuiteExecutor
             }
         }
 
-        // A linked .ps1 and any supporting files live in the suite's PowerShell/{id} folder, which goes with the
-        // cache, so stage them for the scripts still scheduled in the uninstall config. The Removal run resolves
-        // them from the same layout here (see ResolveEventPaths()).
-        private void CopyUninstallPowerShellFiles(SuiteExecConfig uninstallSuiteConfig)
+        // An event's own bundled files (a linked .ps1 and its supporting files, or the files an Executable event
+        // runs) live in the suite's {folderName}/{id} folder, which goes with the cache, so stage them for the
+        // events still scheduled in the uninstall config. The Removal run resolves them from the same layout here
+        // (see ResolveEventPaths()).
+        private void CopyUninstallEventFiles(string folderName, IEnumerable<EventCore> uninstallEvents)
         {
             // This media folder is reused when the suite is upgraded. Path resolution prefers a script file over
             // the script text in the config, so one left by the previous version could be run by mistake.
-            string uninstallPowerShellPath = Path.Combine(_uninstallMediaPath, "PowerShell");
-            if (Directory.Exists(uninstallPowerShellPath))
+            string uninstallEventsPath = Path.Combine(_uninstallMediaPath, folderName);
+            if (Directory.Exists(uninstallEventsPath))
             {
-                Directory.Delete(uninstallPowerShellPath, recursive: true);
+                Directory.Delete(uninstallEventsPath, recursive: true);
             }
 
-            foreach (PowerShellExecEvent ps in uninstallSuiteConfig.PowerShellEvents)
+            foreach (EventCore evt in uninstallEvents)
             {
-                string sourceDir = Path.Combine(_suiteRootDir, "PowerShell", ps.Id.ToString());
-                if (!Directory.Exists(sourceDir)) continue; // Typed into the editor with no supporting files
+                string sourceDir = Path.Combine(_suiteRootDir, folderName, evt.Id.ToString());
+                if (!Directory.Exists(sourceDir)) continue; // No bundled files
 
-                string destinationDir = Path.Combine(uninstallPowerShellPath, ps.Id.ToString());
+                string destinationDir = Path.Combine(uninstallEventsPath, evt.Id.ToString());
                 ReplaceDirectory(sourceDir, destinationDir);
-                _log.WriteLog($"Copied uninstall script files for '{ps.ScriptName}': {destinationDir}", "Execution", Log.Severity.Info);
+                _log.WriteLog($"Copied uninstall files for {folderName} event: {destinationDir}", "Execution", Log.Severity.Info);
+            }
+        }
+
+        // ResolveEventPaths() has already pointed this run's Executable events at the suite's own folder. Put them
+        // back to how they were built, so the Removal run resolves them against the uninstall media instead.
+        private void MakeExecutablePathsRelative(SuiteExecConfig uninstallSuiteConfig)
+        {
+            foreach (ExecutableExecEvent exe in uninstallSuiteConfig.ExecutableEvents)
+            {
+                string exeDir = Path.Combine(_suiteRootDir, "Executable", exe.Id.ToString());
+                foreach (RelativeFileVar fileVar in exe.Command?.OfType<RelativeFileVar>() ?? [])
+                {
+                    if (Path.IsPathFullyQualified(fileVar.RelativePath ?? string.Empty))
+                    {
+                        fileVar.RelativePath = Path.GetRelativePath(exeDir, fileVar.RelativePath!);
+                    }
+                }
             }
         }
 

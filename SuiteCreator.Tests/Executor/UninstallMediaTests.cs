@@ -3,8 +3,11 @@ using SuiteCreator.Tests.Helpers;
 using SuiteCreator.Tests.UserPopup;
 using SuiteCreatorAvalonia.Enums;
 using SuiteCreatorAvalonia.Models.Common;
+using SuiteCreatorAvalonia.Models.Common.TreeNodes;
+using SuiteCreatorAvalonia.Models.Events;
 using SuiteCreatorAvalonia.Models.Package;
 using SuiteExecutor;
+using SuiteOperations;
 using SuiteOperations.Events;
 using PowerShell = SuiteCreatorAvalonia.Models.Events.PowerShell;
 
@@ -32,7 +35,7 @@ public sealed class UninstallMediaTests : IDisposable
     {
         _fixture = fixture;
         _suiteDir = Path.Combine(_dir.Path, "Suite");
-        _mediaDir = Path.Combine(_dir.Path, "Media");
+        _mediaDir = Path.Combine(_dir.Path, "Uninstall Media"); // The real one is under Program Files, so has a space too
         Directory.CreateDirectory(_suiteDir);
         _project.BuildSettings.LogDir = Path.Combine(_dir.Path, "Logs");
         _project.Packages.Add(_package);
@@ -55,8 +58,8 @@ public sealed class UninstallMediaTests : IDisposable
 
     private void AddSuiteFile(string relativePath, string content) => _dir.CreateFile(Path.Combine("Suite", relativePath), content);
 
-    /// <summary>Creates the media, removes the suite's own folder, and returns the scripts the uninstall would load.</summary>
-    private List<PowerShellExecEvent> DeployThenLoadUninstall()
+    /// <summary>Creates the media, removes the suite's own folder, and returns the config the uninstall would load.</summary>
+    private SuiteExecConfig DeployThenLoadUninstall()
     {
         SuitePipeline.BuildToJson(_project, _suiteDir);
         Suite deployment = new(Path.Combine(_suiteDir, "SuiteConfig.scfg"));
@@ -66,7 +69,7 @@ public sealed class UninstallMediaTests : IDisposable
         Suite uninstall = new(Path.Combine(_mediaDir, "SuiteConfig.scfg"));
         Directory.Delete(_suiteDir, recursive: true);
         uninstall.ResolveExtractedPaths();
-        return uninstall.Config.PowerShellEvents;
+        return uninstall.Config;
     }
 
     [Fact]
@@ -78,7 +81,7 @@ public sealed class UninstallMediaTests : IDisposable
         AddSuiteFile($@"PowerShell\{script.Id}\Support\sub\data.txt", "data");
         AddSuiteFile($@"Package\{_package.Id}\conf\app.txt", "config");
 
-        PowerShellExecEvent loaded = Assert.Single(DeployThenLoadUninstall());
+        PowerShellExecEvent loaded = Assert.Single(DeployThenLoadUninstall().PowerShellEvents);
 
         Assert.StartsWith(_mediaDir, loaded.ScriptPath);
         Assert.Equal("script", File.ReadAllText(loaded.ScriptPath!));
@@ -92,7 +95,7 @@ public sealed class UninstallMediaTests : IDisposable
         PowerShell script = AddScript("Install only", Sequence.DuringInstallBeforeStage);
         AddSuiteFile($@"PowerShell\{script.Id}\install.ps1", "script");
 
-        Assert.Empty(DeployThenLoadUninstall());
+        Assert.Empty(DeployThenLoadUninstall().PowerShellEvents);
         Assert.False(Directory.Exists(Path.Combine(_mediaDir, "PowerShell")));
     });
 
@@ -102,10 +105,10 @@ public sealed class UninstallMediaTests : IDisposable
         PowerShell nowTyped = AddScript("Now typed", Sequence.DuringRemoveBeforeStage, text: "Write-Output 'typed'");
         PowerShell renamed = AddScript("Renamed", Sequence.DuringRemoveBeforeStage);
         AddSuiteFile($@"PowerShell\{renamed.Id}\new.ps1", "new");
-        _dir.CreateFile($@"Media\PowerShell\{nowTyped.Id}\old.ps1", "old");
-        _dir.CreateFile($@"Media\PowerShell\{renamed.Id}\a-old.ps1", "old");
+        _dir.CreateFile($@"Uninstall Media\PowerShell\{nowTyped.Id}\old.ps1", "old");
+        _dir.CreateFile($@"Uninstall Media\PowerShell\{renamed.Id}\a-old.ps1", "old");
 
-        List<PowerShellExecEvent> loaded = DeployThenLoadUninstall();
+        List<PowerShellExecEvent> loaded = DeployThenLoadUninstall().PowerShellEvents;
 
         Assert.True(string.IsNullOrEmpty(loaded.Single(e => e.Id == nowTyped.Id).ScriptPath));
         Assert.Equal("new.ps1", Path.GetFileName(loaded.Single(e => e.Id == renamed.Id).ScriptPath));
@@ -119,11 +122,47 @@ public sealed class UninstallMediaTests : IDisposable
         AddSuiteFile($@"PowerShell\{script.Id}\cleanup.ps1", "Get-Content \"$PSScriptRoot\\new.txt\" | Set-Content .\\app.txt");
         AddSuiteFile($@"PowerShell\{script.Id}\Support\new.txt", "new");
         AddSuiteFile($@"Package\{_package.Id}\app.txt", "old");
-        PowerShellExecEvent loaded = Assert.Single(DeployThenLoadUninstall());
+        PowerShellExecEvent loaded = Assert.Single(DeployThenLoadUninstall().PowerShellEvents);
 
         loaded.ExecuteEvent();
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(loaded.LinkedPackageDir!, "app.txt")).Trim());
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_bundled_exe_scheduled_for_uninstall_runs_from_the_uninstall_media(bool quotedByPackager) => OnUiThread(() =>
+    {
+        FileVar file = new(new FileSystemNode(@"C:\Source\cleanup.cmd"));
+        Executable exe = new()
+        {
+            Command = quotedByPackager
+                ? [new LiteralText("\""), file, new LiteralText("\" /silent")]
+                : [file, new LiteralText(" /silent")],
+            Schedules = [new Schedule { EventStageId = _package.Id, StageSequence = Sequence.DuringRemoveAfterStage }],
+        };
+        _project.ExecutableEvents.Add(exe);
+        AddSuiteFile($@"Executable\{exe.Id}\cleanup.cmd", "@echo %1> \"%~dp0ran.txt\"");
+
+        ExecutableExecEvent loaded = Assert.Single(DeployThenLoadUninstall().ExecutableEvents);
+        loaded.ExecuteEvent();
+
+        Assert.Equal("/silent", File.ReadAllText(Path.Combine(_mediaDir, "Executable", exe.Id.ToString(), "ran.txt")).Trim());
+    });
+
+    [Fact]
+    public Task An_exe_already_on_the_device_is_left_as_it_was_typed() => OnUiThread(() =>
+    {
+        _project.ExecutableEvents.Add(new Executable
+        {
+            Command = [new LiteralText(@"C:\Windows\System32\cmd.exe /c exit 0")],
+            Schedules = [new Schedule { EventStageId = _package.Id, StageSequence = Sequence.DuringRemoveAfterStage }],
+        });
+
+        ExecutableExecEvent loaded = Assert.Single(DeployThenLoadUninstall().ExecutableEvents);
+
+        Assert.Equal(@"C:\Windows\System32\cmd.exe /c exit 0", Assert.Single(loaded.Command!).GetValue());
     });
 
     public void Dispose()
