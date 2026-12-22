@@ -46,19 +46,7 @@ namespace SuiteOperations.Events
             string? arguments = null;
             if (Command != null && Command.Count > 0)
             {
-                string fullCommand = string.Empty;
-                foreach (VariableText v in Command)
-                {
-                    string? val = v?.GetValue();
-                    if (string.IsNullOrWhiteSpace(val)) continue;
-
-                    // Where a bundled file ends up is out of the packager's hands (an uninstall runs it from under
-                    // Program Files), so quote its path if it has a space and they haven't already.
-                    bool isInsideQuotes = fullCommand.Count(c => c == '"') % 2 != 0;
-                    if (v is RelativeFileVar && val.Contains(' ') && !isInsideQuotes)
-                        val = $"\"{val}\"";
-                    fullCommand += val;
-                }
+                string fullCommand = CommandText.Join(Command);
                 if (fullCommand.Length > 0)
                 {
                     ParseCommand(fullCommand, out exePath, out arguments);

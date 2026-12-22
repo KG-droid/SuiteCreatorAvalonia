@@ -37,6 +37,7 @@ namespace SuiteExecutor
         private SuiteExecConfig _suiteConfig;
         internal SuiteExecConfig Config => _suiteConfig;
         private SuiteAction _action = SuiteAction.Deployment;
+        internal SuiteAction Action { set => _action = value; }
         private Mutex? _suiteMutex;
         private bool _ownsMutex;
         private string _familyMutexName;

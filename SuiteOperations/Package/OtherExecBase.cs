@@ -5,7 +5,6 @@ using SuiteCreatorAvalonia.Models.Rules;
 using SuiteTools;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
-using System.Text;
 using System.Threading;
 using static SuiteTools.UserTools.ProcessExtensions;
 using RestartBehaviorEnum = SuiteCreatorAvalonia.Enums.RestartBehavior;
@@ -46,13 +45,7 @@ namespace SuiteOperations.Package
                 throw new Exception($"{commandName} must be specified before executing the package.");
             }
 
-            StringBuilder fullTextBuilder = new();
-            foreach (VariableText var in commandList)
-            {
-                fullTextBuilder.Append(var.GetValue());
-            }
-
-            string fullText = fullTextBuilder.ToString().Trim();
+            string fullText = CommandText.Join(commandList).Trim();
             if (string.IsNullOrWhiteSpace(fullText))
             {
                 throw new Exception($"{commandName} must not be empty.");

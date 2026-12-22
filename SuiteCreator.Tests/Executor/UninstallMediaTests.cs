@@ -6,9 +6,12 @@ using SuiteCreatorAvalonia.Models.Common;
 using SuiteCreatorAvalonia.Models.Common.TreeNodes;
 using SuiteCreatorAvalonia.Models.Events;
 using SuiteCreatorAvalonia.Models.Package;
+using SuiteCreatorAvalonia.Models.Rules;
 using SuiteExecutor;
 using SuiteOperations;
 using SuiteOperations.Events;
+using SuiteOperations.Package;
+using ExecSuiteAction = SuiteExecutor.SuiteAction;
 using PowerShell = SuiteCreatorAvalonia.Models.Events.PowerShell;
 
 namespace SuiteCreator.Tests.Executor;
@@ -68,6 +71,7 @@ public sealed class UninstallMediaTests : IDisposable
 
         Suite uninstall = new(Path.Combine(_mediaDir, "SuiteConfig.scfg"));
         Directory.Delete(_suiteDir, recursive: true);
+        uninstall.Action = ExecSuiteAction.Removal;
         uninstall.ResolveExtractedPaths();
         return uninstall.Config;
     }
@@ -163,6 +167,42 @@ public sealed class UninstallMediaTests : IDisposable
         ExecutableExecEvent loaded = Assert.Single(DeployThenLoadUninstall().ExecutableEvents);
 
         Assert.Equal(@"C:\Windows\System32\cmd.exe /c exit 0", Assert.Single(loaded.Command!).GetValue());
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_package_uninstalls_with_its_own_files_from_the_uninstall_media(bool quotedByPackager) => OnUiThread(() =>
+    {
+        FileVar uninstaller = new(new FileSystemNode(@"C:\Source\uninstall.cmd"));
+        FileVar argument = new(new FileSystemNode(@"C:\Source\second.cmd"));
+        LiteralText quote = new("\"");
+        _package.RemovalType = OtherRemovalType.CMD;
+        _package.Removal = new OtherCMDRemoval
+        {
+            RemoveCommands = quotedByPackager
+                ? [[quote, uninstaller, new LiteralText("\" /silent")], [new LiteralText("cmd.exe /d /c \""), argument, new LiteralText("\" /quiet")]]
+                : [[uninstaller, new LiteralText(" /silent")], [new LiteralText("cmd.exe /d /c "), argument, new LiteralText(" /quiet")]],
+        };
+        // The uninstall waits until the package is no longer detected, so look for something that's never there.
+        RuleSet detection = new("Detection");
+        detection.Rules.Add(new Rule
+        {
+            Type = RuleType.File,
+            DetectionType = DetectionTypes.Exists,
+            BasePath = [new LiteralText(Path.Combine(_dir.Path, "never.exe"))],
+        });
+        _project.RuleSets.Add(detection);
+        _package.DetectionRuleSetId = detection.Id;
+        AddSuiteFile($@"Package\{_package.Id}\uninstall.cmd", "@echo %1> \"%~dp0first.txt\"");
+        AddSuiteFile($@"Package\{_package.Id}\second.cmd", "@echo %1> \"%~dp0second.txt\"");
+
+        OtherExec loaded = Assert.IsType<OtherExec>(Assert.Single(DeployThenLoadUninstall().Packages));
+        loaded.ExecuteUninstall();
+
+        Assert.StartsWith(_mediaDir, loaded.SourceDir);
+        Assert.Equal("/silent", File.ReadAllText(Path.Combine(loaded.SourceDir!, "first.txt")).Trim());
+        Assert.Equal("/quiet", File.ReadAllText(Path.Combine(loaded.SourceDir!, "second.txt")).Trim());
     });
 
     public void Dispose()
