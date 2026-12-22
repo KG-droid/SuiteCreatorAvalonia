@@ -15,16 +15,22 @@ namespace SuiteExecutor
 
         private void CreateUninstallMedia()
         {
-            _uninstallMediaPath = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles), "SuiteExecutor", "UninstallMedia", _suiteConfig.BuildSettings.UpgradeCode.ToString());
+            CreateUninstallMedia(Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles), "SuiteExecutor", "UninstallMedia", _suiteConfig.BuildSettings.UpgradeCode.ToString()));
+        }
+
+        internal void CreateUninstallMedia(string uninstallMediaPath)
+        {
+            _uninstallMediaPath = uninstallMediaPath;
             _log.WriteLog($"Creating uninstall media at: {_uninstallMediaPath}", "Execution", Log.Severity.Info);
 
             Directory.CreateDirectory(_uninstallMediaPath);
-            CopyUninstallPackageFiles();
-            CopyUninstallRegistryFiles();
-            CopyPopupFiles();
-
             SuiteExecConfig uninstallSuiteConfig = CreateUninstallSuiteConfig();
             CopyUninstallLinkedPackageFiles(uninstallSuiteConfig);
+            CopyUninstallPackageFiles();
+            CopyUninstallRegistryFiles();
+            CopyUninstallPowerShellFiles(uninstallSuiteConfig);
+            CopyPopupFiles();
+
             string uninstallSuiteConfigPath = Path.Combine(_uninstallMediaPath, "SuiteConfig.scfg");
             uninstallSuiteConfig.ToJson(uninstallSuiteConfigPath);
 
@@ -85,13 +91,50 @@ namespace SuiteExecutor
                 }
 
                 string destinationPackagePath = Path.Combine(_uninstallMediaPath, "Packages", packageId.ToString());
-                foreach (string sourceFile in Directory.GetFiles(sourcePackagePath, "*", SearchOption.AllDirectories))
-                {
-                    string destinationFile = Path.Combine(destinationPackagePath, Path.GetRelativePath(sourcePackagePath, sourceFile));
-                    Directory.CreateDirectory(Path.GetDirectoryName(destinationFile)!);
-                    File.Copy(sourceFile, destinationFile, true);
-                }
+                ReplaceDirectory(sourcePackagePath, destinationPackagePath);
                 _log.WriteLog($"Copied files of script-linked package for uninstall: {destinationPackagePath}", "Execution", Log.Severity.Info);
+            }
+        }
+
+        // A linked .ps1 and any supporting files live in the suite's PowerShell/{id} folder, which goes with the
+        // cache, so stage them for the scripts still scheduled in the uninstall config. The Removal run resolves
+        // them from the same layout here (see ResolveEventPaths()).
+        private void CopyUninstallPowerShellFiles(SuiteExecConfig uninstallSuiteConfig)
+        {
+            // This media folder is reused when the suite is upgraded. Path resolution prefers a script file over
+            // the script text in the config, so one left by the previous version could be run by mistake.
+            string uninstallPowerShellPath = Path.Combine(_uninstallMediaPath, "PowerShell");
+            if (Directory.Exists(uninstallPowerShellPath))
+            {
+                Directory.Delete(uninstallPowerShellPath, recursive: true);
+            }
+
+            foreach (PowerShellExecEvent ps in uninstallSuiteConfig.PowerShellEvents)
+            {
+                string sourceDir = Path.Combine(_suiteRootDir, "PowerShell", ps.Id.ToString());
+                if (!Directory.Exists(sourceDir)) continue; // Typed into the editor with no supporting files
+
+                string destinationDir = Path.Combine(uninstallPowerShellPath, ps.Id.ToString());
+                ReplaceDirectory(sourceDir, destinationDir);
+                _log.WriteLog($"Copied uninstall script files for '{ps.ScriptName}': {destinationDir}", "Execution", Log.Severity.Info);
+            }
+        }
+
+        // Copies a folder and everything in it, first clearing whatever an earlier version of the suite left there.
+        private static void ReplaceDirectory(string sourceDir, string destinationDir)
+        {
+            if (Directory.Exists(destinationDir))
+            {
+                Directory.Delete(destinationDir, recursive: true);
+            }
+            Directory.CreateDirectory(destinationDir);
+            foreach (string sourceSubDir in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                Directory.CreateDirectory(Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, sourceSubDir)));
+            }
+            foreach (string sourceFile in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                File.Copy(sourceFile, Path.Combine(destinationDir, Path.GetRelativePath(sourceDir, sourceFile)), true);
             }
         }
 

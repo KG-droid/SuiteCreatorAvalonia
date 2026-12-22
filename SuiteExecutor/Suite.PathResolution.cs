@@ -12,7 +12,7 @@ namespace SuiteExecutor
 {
     internal partial class Suite
     {
-        private void ResolveExtractedPaths()
+        internal void ResolveExtractedPaths()
         {
             _log.WriteLog("Resolving extracted file paths against suite root directory", "PathResolution", Log.Severity.Info);
             ResolvePackagePaths();

@@ -35,6 +35,7 @@ namespace SuiteExecutor
         private readonly string _suiteConfigPath;
         private readonly string _suiteRootDir;
         private SuiteExecConfig _suiteConfig;
+        internal SuiteExecConfig Config => _suiteConfig;
         private SuiteAction _action = SuiteAction.Deployment;
         private Mutex? _suiteMutex;
         private bool _ownsMutex;
