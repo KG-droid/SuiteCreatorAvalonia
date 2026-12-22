@@ -101,7 +101,36 @@ public class NoAdminPathsInBuiltConfigTests
             RepairOldProductOnFailure = true,
             RepairMsiPath = admin.CreateFile(@"Repair\old.msi"),
         });
+        project.Packages.Add(new MSIPkg
+        {
+            Name = "MSI",
+            MSIPath = CopyTo(admin, @"Msi\app.msi", TestPackageFiles.Msi),
+            TransformsPath = admin.CreateFile(@"Msi\app.mst"),
+            PatchPath = admin.CreateFile(@"Msi\app.msp"),
+            Rollback = new MSIPkg { Name = "Old MSI", MSIPath = CopyTo(admin, @"Msi\Old\app.msi", TestPackageFiles.Msi) },
+        });
+        project.Packages.Add(new MSIxPkg
+        {
+            Name = "MSIX",
+            MSIxPath = CopyTo(admin, @"Msix\app.msix", TestPackageFiles.Msix),
+            HasDependents = true,
+            Dependents = [admin.CreateFile(@"Msix\lib.msix")],
+            Rollback = new MSIxPkg
+            {
+                Name = "Old MSIX",
+                MSIxPath = CopyTo(admin, @"Msix\Old\app.msix", TestPackageFiles.Msix),
+                HasDependents = true,
+                Dependents = [admin.CreateFile(@"Msix\Old\lib.msix")],
+            },
+        });
 
         return project;
+    }
+
+    private static string CopyTo(TempDir dir, string relativePath, string source)
+    {
+        string path = dir.CreateFile(relativePath);
+        File.Copy(source, path, overwrite: true);
+        return path;
     }
 }

@@ -521,7 +521,7 @@ namespace SuiteCreatorAvalonia.Services
                             IsForceThisVersion = msixExec.IsForceThisVersion,
                             IsDeferInUse = msixExec.IsDeferInUse,
                             HasDependents = msixExec.HasDependents,
-                            Dependents = msixExec.Dependents != null ? new List<string>(msixExec.Dependents) : null,
+                            Dependents = msixExec.Dependents?.Select(d => Path.Combine(GetPkgDir(msixExec.Id), d)).ToList(),
                             RemoveOnSuiteRemoval = msixExec.RemoveOnSuiteRemoval,
                             EstimatedInstallSeconds = msixExec.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = msixExec.EstimatedUninstallSeconds,
@@ -546,7 +546,7 @@ namespace SuiteCreatorAvalonia.Services
                                 IsForceThisVersion = msixExec.Rollback.IsForceThisVersion,
                                 IsDeferInUse = msixExec.Rollback.IsDeferInUse,
                                 HasDependents = msixExec.Rollback.HasDependents,
-                                Dependents = msixExec.Rollback.Dependents != null ? new List<string>(msixExec.Rollback.Dependents) : null,
+                                Dependents = msixExec.Rollback.Dependents?.Select(d => Path.Combine(GetPkgDir(msixExec.Id), d)).ToList(),
                                 EstimatedInstallSeconds = msixExec.Rollback.EstimatedInstallSeconds,
                                 EstimatedUninstallSeconds = msixExec.Rollback.EstimatedUninstallSeconds,
                             };

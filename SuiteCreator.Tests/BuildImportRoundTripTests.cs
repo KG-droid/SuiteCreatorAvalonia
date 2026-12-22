@@ -163,7 +163,7 @@ public class BuildImportRoundTripTests
             (c, o) => c.Packages.Add((PackageBase)o),
             c => c.Packages.Single(),
             typeof(MSIxExec),
-            new() { ["Rollback"] = CheckedSeparately, ["MSIxFile"] = BundledPath }),
+            new() { ["Rollback"] = CheckedSeparately, ["MSIxFile"] = BundledPath, ["Dependents"] = BundledPath }),
 
         ["MSIRemoval"] = new(
             () => ModelFiller.Fill(new MSIRemoval()),
@@ -279,6 +279,7 @@ public class BuildImportRoundTripTests
     {
         ["RemoveOnSuiteRemoval"] = NotUsedByRollback,
         ["MSIxFile"] = BundledPath,
+        ["Dependents"] = BundledPath,
     };
 
     [Fact]

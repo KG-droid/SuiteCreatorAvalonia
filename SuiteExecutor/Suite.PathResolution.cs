@@ -196,8 +196,10 @@ namespace SuiteExecutor
                 _log.WriteLog($"Resolved MSIx file for '{msix.Name}': {msix.MSIxFile}", "PathResolution", Log.Severity.Info);
             }
 
+            ResolveMSIxDependents(msix, packageDir);
             if (msix.Rollback != null)
             {
+                ResolveMSIxDependents(msix.Rollback, packageDir);
                 string rollbackDir = Path.Combine(packageDir, "Rollback");
                 if (Directory.Exists(rollbackDir))
                 {
@@ -222,6 +224,12 @@ namespace SuiteExecutor
                     }
                 }
             }
+        }
+
+        private static void ResolveMSIxDependents(SuiteCreatorAvalonia.Models.Package.MSIx msix, string packageDir)
+        {
+            // Path.Combine leaves a full path alone: suites built before dependencies were bundled have those
+            msix.Dependents = msix.Dependents?.Select(d => Path.Combine(packageDir, d)).ToList();
         }
 
         private void ResolveEventPaths()

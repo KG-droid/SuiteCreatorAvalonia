@@ -235,6 +235,14 @@ namespace SuiteTools
         }
     }
 
+    /// <summary>Which installed versions of a package count as it being installed.</summary>
+    public enum MSIxVersionMatch
+    {
+        Any,
+        SameOrNewer,
+        Exact,
+    }
+
     public class MSIxInstallOptions
     {
         public bool ForceAppShutdown { get; set; }
@@ -269,18 +277,21 @@ namespace SuiteTools
             { unchecked((int)0x80073D01), "ERROR_DEPLOYMENT_BLOCKED_BY_POLICY" },
             { unchecked((int)0x80073D02), "ERROR_PACKAGES_IN_USE" },
             { unchecked((int)0x80073D03), "ERROR_RECOVERY_FILE_CORRUPT" },
-            { unchecked((int)0x80073D04), "ERROR_INSUFFICIENT_APPLICATION_RESOURCES" },
-            { unchecked((int)0x80073D05), "ERROR_APPLICATION_NOT_LICENSED" },
-            { unchecked((int)0x80073D06), "ERROR_INSTALL_FIREWALL_SERVICE_NOT_RUNNING" },
-            { unchecked((int)0x80073D07), "ERROR_PACKAGE_NOT_SUPPORTED_ON_FILESYSTEM" },
-            { unchecked((int)0x80073D08), "ERROR_PACKAGE_MOVE_FAILED" },
-            { unchecked((int)0x80073D09), "ERROR_INSTALL_VOLUME_NOT_EMPTY" },
-            { unchecked((int)0x80073D0A), "ERROR_INSTALL_VOLUME_OFFLINE" },
-            { unchecked((int)0x80073D0B), "ERROR_INSTALL_VOLUME_CORRUPT" },
-            { unchecked((int)0x80073D0C), "ERROR_NEEDS_REGISTRATION" },
-            { unchecked((int)0x80073D0D), "ERROR_INSTALL_WRONG_PROCESSOR_ARCHITECTURE" },
-            { unchecked((int)0x80073D0E), "ERROR_DEV_SIDELOAD_LIMIT_EXCEEDED" },
-            { unchecked((int)0x80073D0F), "ERROR_INSTALL_OPTIONAL_PACKAGE_APPLICATIONID_NOT_UNIQUE" },
+            { unchecked((int)0x80073D04), "ERROR_INVALID_STAGED_SIGNATURE" },
+            { unchecked((int)0x80073D05), "ERROR_DELETING_EXISTING_APPLICATIONDATA_STORE_FAILED" },
+            { unchecked((int)0x80073D06), "ERROR_INSTALL_PACKAGE_DOWNGRADE" },
+            { unchecked((int)0x80073D07), "ERROR_SYSTEM_NEEDS_REMEDIATION" },
+            { unchecked((int)0x80073D08), "ERROR_APPX_INTEGRITY_FAILURE_CLR_NGEN" },
+            { unchecked((int)0x80073D09), "ERROR_RESILIENCY_FILE_CORRUPT" },
+            { unchecked((int)0x80073D0A), "ERROR_INSTALL_FIREWALL_SERVICE_NOT_RUNNING" },
+            { unchecked((int)0x80073D0B), "ERROR_PACKAGE_MOVE_FAILED" },
+            { unchecked((int)0x80073D0C), "ERROR_INSTALL_VOLUME_NOT_EMPTY" },
+            { unchecked((int)0x80073D0D), "ERROR_INSTALL_VOLUME_OFFLINE" },
+            { unchecked((int)0x80073D0E), "ERROR_INSTALL_VOLUME_CORRUPT" },
+            { unchecked((int)0x80073D0F), "ERROR_NEEDS_REGISTRATION" },
+            { unchecked((int)0x80073D10), "ERROR_INSTALL_WRONG_PROCESSOR_ARCHITECTURE" },
+            { unchecked((int)0x80073D11), "ERROR_DEV_SIDELOAD_LIMIT_EXCEEDED" },
+            { unchecked((int)0x80073D12), "ERROR_INSTALL_OPTIONAL_PACKAGE_REQUIRES_MAIN_PACKAGE" },
         };
 
         private static string DescribeHResult(int hResult)
@@ -506,116 +517,189 @@ namespace SuiteTools
                 }
             }
 
-            string? packageFamilyName = null;
+            string packageFamilyName;
+            string packageFullName;
             using (MSIx mSIx = new MSIx(msixPath))
             {
                 packageFamilyName = mSIx.PackageFamilyName;
+                packageFullName = mSIx.PackageFullName;
             }
-            if (string.IsNullOrWhiteSpace(packageFamilyName))
+            if (string.IsNullOrWhiteSpace(packageFamilyName) || string.IsNullOrWhiteSpace(packageFullName))
             {
-                throw new Exception("Failed to determine the PackageFamilyName from the provided MSIx file. Please check the AppxManifest in this MSIx is not corrupted.");
+                throw new Exception("Failed to determine the package's name from the provided MSIx file. Please check the AppxManifest in this MSIx is not corrupted.");
             }
 
-            DeploymentOptions deploymentOptions = DeploymentOptions.None;
-            if (installOptions != null)
-            {
-                if (installOptions.ForceAppShutdown)
-                    deploymentOptions |= DeploymentOptions.ForceApplicationShutdown;
-                if (installOptions.ForceUpdateFromAnyVersion)
-                    deploymentOptions |= DeploymentOptions.ForceUpdateFromAnyVersion;
-            }
-
+            bool forceVersion = installOptions?.ForceUpdateFromAnyVersion ?? false;
+            bool forceShutdown = installOptions?.ForceAppShutdown ?? false;
+            bool deferInUse = installOptions?.DeferRegistrationWhenPackagesAreInUse ?? false;
             PackageManager packageManager = new PackageManager();
-            Uri[]? dependentUris = resolvedDependentPaths.Count > 0
-                ? resolvedDependentPaths.ConvertAll(p => new Uri(Path.GetFullPath(p))).ToArray()
-                : null;
 
             // AddPackageAsync is a per-user "add" operation and Windows explicitly refuses to run it as
             // Local System ("Local System account is not allowed to perform this operation"). Stage +
             // ProvisionPackageForAllUsersAsync is the SYSTEM-safe, machine-wide equivalent - it's the same
             // mechanism DISM/MDM tooling uses - and it also covers any user created after this point, which
             // AddPackageAsync never did anyway.
-            // Stage only copies package files into the repo - it doesn't register or replace anything for
-            // any user yet - so ForceApplicationShutdown/ForceUpdateFromAnyVersion aren't valid options
-            // here ("Invalid deployment options were provided to the function"); they belong on Register,
-            // which is where a package actually gets activated/replaced for a user.
+            StagePackageOptions stageOptions = new StagePackageOptions { ForceUpdateFromAnyVersion = forceVersion };
+            foreach (string dependent in resolvedDependentPaths)
+            {
+                stageOptions.DependencyPackageUris.Add(new Uri(Path.GetFullPath(dependent)));
+            }
             await RunDeploymentOperationAsync(
-                () => packageManager.StagePackageAsync(new Uri(Path.GetFullPath(msixPath)), dependentUris, DeploymentOptions.None).AsTask(),
-                "StagePackageAsync",
+                () => packageManager.StagePackageByUriAsync(new Uri(Path.GetFullPath(msixPath)), stageOptions).AsTask(),
+                "StagePackageByUriAsync",
+                packageFullName);
+
+            if (forceVersion)
+            {
+                DeploymentOptions registerOptions = DeploymentOptions.ForceUpdateFromAnyVersion
+                    | (forceShutdown ? DeploymentOptions.ForceApplicationShutdown : DeploymentOptions.None);
+                await RegisterForActiveUsersAsync(
+                    () => packageManager.RegisterPackageByFullNameAsync(packageFullName, null, registerOptions).AsTask(),
+                    "RegisterPackageByFullNameAsync",
+                    packageFullName);
+
+                // At every sign-in Windows moves users up to the highest version still staged on the device, so
+                // a newer one left behind would undo this. Users signed in now have already been moved, keeping
+                // their app data. Anyone else still on the newer version loses it here and gets this version at
+                // their next sign-in - Windows has no way to downgrade a user who isn't signed in.
+                foreach (string newer in GetFamilyFullNames(packageManager, packageFamilyName).Where(f => IsNewer(f, packageFullName)))
+                {
+                    await RunDeploymentOperationAsync(() => packageManager.RemovePackageAsync(newer, RemovalOptions.RemoveForAllUsers).AsTask(), "RemovePackageAsync", newer);
+                }
+                await EnsureProvisionedAsync(packageManager, packageFamilyName);
+                return;
+            }
+
+            await EnsureProvisionedAsync(packageManager, packageFamilyName);
+            if (deferInUse)
+            {
+                // Only this overload can defer, and it needs a specific version: the one sign-in would pick.
+                string highest = GetFamilyFullNames(packageManager, packageFamilyName).Append(packageFullName).OrderByDescending(GetVersion).First();
+                List<string> fullNames = new List<string> { highest };
+                await RegisterForActiveUsersAsync(
+                    () => packageManager.RegisterPackagesByFullNameAsync(
+                        fullNames,
+                        new RegisterPackageOptions { ForceAppShutdown = forceShutdown, DeferRegistrationWhenPackagesAreInUse = true }).AsTask(),
+                    "RegisterPackagesByFullNameAsync",
+                    highest);
+                return;
+            }
+
+            await RegisterForActiveUsersAsync(
+                () => packageManager.RegisterPackageByFamilyNameAsync(
+                    packageFamilyName,
+                    null,
+                    forceShutdown ? DeploymentOptions.ForceApplicationShutdown : DeploymentOptions.None,
+                    null,
+                    null).AsTask(),
+                "RegisterPackageByFamilyNameAsync",
                 packageFamilyName);
+        }
+
+        // Windows provisions a package family rather than a version, so a newer version only needs staging.
+        // Provisioning a family again does a "clean" reprovision, which removes existing installs with their app data.
+        private static async Task EnsureProvisionedAsync(PackageManager packageManager, string packageFamilyName)
+        {
+            if (IsProvisioned(packageManager, packageFamilyName)) return;
             await RunDeploymentOperationAsync(
                 () => packageManager.ProvisionPackageForAllUsersAsync(packageFamilyName).AsTask(),
                 "ProvisionPackageForAllUsersAsync",
                 packageFamilyName);
-
-            // Ensure it is registered for all active users so it's usable immediately, not just at their
-            // next sign-in. Provisioning above already guarantees it for everyone (including future users)
-            // regardless of whether this step runs, so skipping it when nobody is signed in yet - e.g.
-            // during unattended imaging/OOBE - is not fatal; RunAsAllUsersImpersonated throws if there are
-            // no active sessions, so check first rather than treat that as an install failure.
-            // RunAsAllUsersImpersonated requires SeTcbPrivilege (SYSTEM only); if the caller is a
-            // plain admin without that right (e.g. interactive testing), register for the current user only.
-            if (UserTools.ProcessExtensions.HasSeTcbPrivilege())
-            {
-                if (GetActiveUserSids().Count > 0)
-                {
-                    UserTools.ProcessExtensions.RunAsAllUsersImpersonated(() =>
-                    {
-                        RunDeploymentOperationSync(
-                            () => packageManager.RegisterPackageByFamilyNameAsync(
-                                packageFamilyName,
-                                null,
-                                deploymentOptions,
-                                null,
-                                null).AsTask().GetAwaiter().GetResult(),
-                            "RegisterPackageByFamilyNameAsync",
-                            packageFamilyName);
-                        return true;
-                    });
-                }
-            }
-            else
-            {
-                await RunDeploymentOperationAsync(
-                    () => packageManager.RegisterPackageByFamilyNameAsync(
-                        packageFamilyName,
-                        null,
-                        deploymentOptions,
-                        null,
-                        null).AsTask(),
-                    "RegisterPackageByFamilyNameAsync",
-                    packageFamilyName);
-            }
         }
+
+        // Ensure it is registered for all active users so it's usable immediately, not just at their
+        // next sign-in. Provisioning already guarantees it for everyone (including future users)
+        // regardless of whether this step runs, so skipping it when nobody is signed in yet - e.g.
+        // during unattended imaging/OOBE - is not fatal; RunAsAllUsersImpersonated throws if there are
+        // no active sessions, so check first rather than treat that as an install failure.
+        // RunAsAllUsersImpersonated requires SeTcbPrivilege (SYSTEM only); if the caller is a
+        // plain admin without that right (e.g. interactive testing), register for the current user only.
+        private static async Task RegisterForActiveUsersAsync(Func<Task> register, string operationName, string packageIdentifier)
+        {
+            if (!UserTools.ProcessExtensions.HasSeTcbPrivilege())
+            {
+                await RunDeploymentOperationAsync(register, operationName, packageIdentifier);
+                return;
+            }
+
+            if (GetActiveUserSids().Count == 0) return;
+            UserTools.ProcessExtensions.RunAsAllUsersImpersonated(() =>
+            {
+                RunDeploymentOperationSync(() => register().GetAwaiter().GetResult(), operationName, packageIdentifier);
+                return true;
+            });
+        }
+
+        private static bool IsProvisioned(PackageManager packageManager, string packageFamilyName) =>
+            packageManager.FindProvisionedPackages().Any(p => p.Id.FamilyName.Equals(packageFamilyName, StringComparison.OrdinalIgnoreCase));
+
+        private static List<string> GetFamilyFullNames(PackageManager packageManager, string packageFamilyName) =>
+            packageManager.FindPackages(packageFamilyName).Select(p => p.Id.FullName).ToList();
+
+        // A full name is Name_Version_Architecture_ResourceId_PublisherId, and none of the parts can contain an underscore.
+        private static Version GetVersion(string packageFullName)
+        {
+            string[] parts = packageFullName.Split('_');
+            return parts.Length > 1 && Version.TryParse(parts[1], out Version? version) ? version : new Version(0, 0, 0, 0);
+        }
+
+        private static bool IsNewer(string packageFullName, string thanFullName) => GetVersion(packageFullName) > GetVersion(thanFullName);
+
+        public static bool IsVersionMatch(string installedFullName, string wantedFullName, MSIxVersionMatch match) => match switch
+        {
+            MSIxVersionMatch.Exact => installedFullName.Equals(wantedFullName, StringComparison.OrdinalIgnoreCase),
+            MSIxVersionMatch.SameOrNewer => GetVersion(installedFullName) >= GetVersion(wantedFullName),
+            _ => true,
+        };
+
+        /// <summary>
+        /// Whether every signed-in user has a matching version of the package. With nobody signed in there is no user
+        /// to ask, so this goes by what the next one will get: a matching version staged, and the family provisioned.
+        /// </summary>
+        public static bool IsMSIxInstalled(string? packageFullName, MSIxVersionMatch match)
+        {
+            if (string.IsNullOrWhiteSpace(packageFullName)) return false;
+
+            string familyName = GetFamilyNameFromFullName(packageFullName);
+            PackageManager packageManager = new PackageManager();
+            List<string> userSids = GetActiveUserSids();
+            if (userSids.Count == 0)
+            {
+                return IsProvisioned(packageManager, familyName) && IsMSIxOnDevice(packageFullName, match);
+            }
+            return userSids.All(sid => packageManager.FindPackagesForUser(sid, familyName).Any(p => IsVersionMatch(p.Id.FullName, packageFullName, match)));
+        }
+
+        /// <summary>Whether a matching version is on the device at all, even if users haven't been moved to it yet.</summary>
+        public static bool IsMSIxOnDevice(string packageFullName, MSIxVersionMatch match) =>
+            GetFamilyFullNames(new PackageManager(), GetFamilyNameFromFullName(packageFullName)).Any(f => IsVersionMatch(f, packageFullName, match));
+
+        /// <summary>Whether <see cref="UninstallMSIxPackageAsync"/> would find anything to remove, for any user, signed in or not.</summary>
+        public static bool IsMSIxOnDevice(string pfn, bool isFullName) => isFullName
+            ? IsMSIxOnDevice(pfn, MSIxVersionMatch.Exact)
+            : GetFamilyFullNames(new PackageManager(), pfn).Count > 0;
 
         public static async Task UninstallMSIxPackageAsync(string pfn, bool isFullNameRemoval)
         {
             if (string.IsNullOrWhiteSpace(pfn)) throw new ArgumentException("Package family name or full name must be provided.", nameof(pfn));
             PackageManager packageManager = new PackageManager();
             string familyName = isFullNameRemoval ? GetFamilyNameFromFullName(pfn) : pfn;
+            List<string> installed = GetFamilyFullNames(packageManager, familyName);
+            List<string> toRemove = isFullNameRemoval
+                ? installed.Where(f => f.Equals(pfn, StringComparison.OrdinalIgnoreCase)).ToList()
+                : installed;
 
-            if (isFullNameRemoval)
+            // Deprovision before removing, or someone signing in between the two would be given the app again. When
+            // removing one specific version, leave the family provisioned if another version is staying.
+            if (toRemove.Count == installed.Count && IsProvisioned(packageManager, familyName))
             {
-                await RunDeploymentOperationAsync(() => packageManager.RemovePackageAsync(pfn).AsTask(), "RemovePackageAsync", pfn);
-                foreach (Windows.ApplicationModel.Package provisioned in packageManager.FindProvisionedPackages().Where(p => p.Id.FullName.Equals(pfn, StringComparison.OrdinalIgnoreCase)))
-                {
-                    await RunDeploymentOperationAsync(() => packageManager.DeprovisionPackageForAllUsersAsync(provisioned.Id.FamilyName).AsTask(), "DeprovisionPackageForAllUsersAsync", provisioned.Id.FamilyName);
-                }
+                await RunDeploymentOperationAsync(() => packageManager.DeprovisionPackageForAllUsersAsync(familyName).AsTask(), "DeprovisionPackageForAllUsersAsync", familyName);
             }
-            else
+            foreach (string fullName in toRemove)
             {
-                IEnumerable<Windows.ApplicationModel.Package> packages = packageManager.FindPackages(familyName);
-                foreach (Windows.ApplicationModel.Package pkg in packages)
-                {
-                    await RunDeploymentOperationAsync(() => packageManager.RemovePackageAsync(pkg.Id.FullName, RemovalOptions.RemoveForAllUsers).AsTask(), "RemovePackageAsync", pkg.Id.FullName);
-                    foreach (Windows.ApplicationModel.Package provisioned in packageManager.FindProvisionedPackages().Where(p => p.Id.FullName.Equals(pfn, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        await RunDeploymentOperationAsync(() => packageManager.DeprovisionPackageForAllUsersAsync(provisioned.Id.FamilyName).AsTask(), "DeprovisionPackageForAllUsersAsync", provisioned.Id.FamilyName);
-                    }
-                }
+                await RunDeploymentOperationAsync(() => packageManager.RemovePackageAsync(fullName, RemovalOptions.RemoveForAllUsers).AsTask(), "RemovePackageAsync", fullName);
             }
         }
-
 
         public static bool IsMSIxReadyForAllUsers(string? packageIdentifier)
         {

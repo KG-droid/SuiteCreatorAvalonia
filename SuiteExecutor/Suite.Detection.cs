@@ -254,9 +254,11 @@ namespace SuiteExecutor
                     }
                 case MSIxExec msix:
                     {
-                        MSIxExec detectionTarget = useRollbackDetection && msix.Rollback is MSIxExec rollbackMsix ? rollbackMsix : msix;
                         _log.WriteLog($"Checking {(useRollbackDetection ? "rollback " : string.Empty)}detection for MSIx Package: {pkg.Name}", "Startup", Log.Severity.Info);
-                        PackageExecDetectionResult result = detectionTarget.IsDetected();
+                        PackageExecDetectionResult result =
+                            useRollbackDetection && msix.Rollback is MSIxExec rollbackMsix ? rollbackMsix.IsRollbackDetected()
+                            : _action == SuiteAction.Deployment ? msix.IsDetected()
+                            : msix.IsDetectedForRemoval();
                         _log.WriteLog($"Detection result: {result.Result}, summary: {result.Summary}", "Startup", Log.Severity.Info);
                         return result.Result;
                     }

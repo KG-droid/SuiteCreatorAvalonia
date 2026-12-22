@@ -10,6 +10,7 @@ using SuiteOperations.Events;
 using SuiteOperations.Package;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -190,7 +191,7 @@ namespace SuiteCreatorAvalonia.Services
                 ("Defer if in use", msix.IsDeferInUse),
                 ("Remove on suite removal", msix.RemoveOnSuiteRemoval));
             if (msix.HasDependents && msix.Dependents != null && msix.Dependents.Count > 0)
-                Add(details, "Dependents", string.Join(", ", msix.Dependents));
+                Add(details, "Dependents", string.Join(", ", msix.Dependents.Select(Path.GetFileName)));
             if (msix.Rollback != null) Add(details, "Rollback MSIX", FirstNonEmpty(msix.Rollback.MSIxFile, msix.Rollback.Name, "Configured"));
             Add(details, "Requirement rule", RuleSetName(msix.RequirementRuleSetId, ruleSetNames));
             AddEstimates(details, msix.EstimatedInstallSeconds, msix.EstimatedUninstallSeconds);

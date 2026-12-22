@@ -39,7 +39,7 @@ namespace SuiteOperations.Package
             MSIxTools.InstallMSIxPackageAsync(
                 MSIxFile,
                 options,
-                Dependents != null && Dependents.Count > 0 ? Dependents : null
+                HasDependents && Dependents != null && Dependents.Count > 0 ? Dependents : null
             ).GetAwaiter().GetResult();
             _log.WriteLog($"Install complete");
         }
@@ -48,7 +48,8 @@ namespace SuiteOperations.Package
         {
             if (Rollback == null)
             {
-                _log.WriteLog($"No rollback package configured for: {MSIxFile}");
+                _log.WriteLog($"No rollback version configured, uninstall only.");
+                ExecuteUninstall();
                 return;
             }
             _log.WriteLog($"Running MSIx rollback install for: {Rollback.MSIxFile}");
@@ -56,13 +57,15 @@ namespace SuiteOperations.Package
             {
                 MSIxFile = Rollback.MSIxFile,
                 IsForceCloseFamily = Rollback.IsForceCloseFamily,
-                IsForceThisVersion = Rollback.IsForceThisVersion,
-                IsDeferInUse = Rollback.IsDeferInUse,
                 HasDependents = Rollback.HasDependents,
                 Dependents = Rollback.Dependents,
                 PackageFamilyName = (Rollback as MSIxExec)?.PackageFamilyName ?? PackageFamilyName,
                 PackageFullName = (Rollback as MSIxExec)?.PackageFullName ?? PackageFullName
             };
+            // Check the old version is there before removing the new one. Removing it also removes users' app data: a
+            // packager who wants to keep that can back it up and restore it with the suite's events.
+            rollbackExec.Validate();
+            ExecuteUninstall();
             rollbackExec.ExecuteInstall();
             _log.WriteLog($"Rollback complete");
         }
@@ -86,20 +89,33 @@ namespace SuiteOperations.Package
             }
         }
 
-        public PackageExecDetectionResult IsDetected()
+        /// <summary>Whether this package needs installing: an older version counts as not installed, so it gets upgraded.</summary>
+        public PackageExecDetectionResult IsDetected() =>
+            Detect(IsForceThisVersion ? MSIxVersionMatch.Exact : MSIxVersionMatch.SameOrNewer);
+
+        /// <summary>Whether anyone on the device has something to remove: any version, unless this package forces its own.</summary>
+        public PackageExecDetectionResult IsDetectedForRemoval()
         {
-            PackageExecDetectionResult result = new();
-            if (IsForceThisVersion)
+            MSIxVersionMatch match = IsForceThisVersion ? MSIxVersionMatch.Exact : MSIxVersionMatch.Any;
+            return new PackageExecDetectionResult
             {
-                result.Result = MSIxTools.IsMSIxReadyForAllUsers(PackageFullName);
-                result.Summary = $"Checking for specific package full name: {PackageFullName}";
-            }
-            else 
-            {
-                result.Result = MSIxTools.IsMSIxReadyForAllUsers(PackageFamilyName);
-                result.Summary = $"Checking for packages in the family name: {PackageFamilyName}";
-            }
-            return result;
+                Result = !string.IsNullOrWhiteSpace(PackageFullName) && MSIxTools.IsMSIxOnDevice(PackageFullName, match),
+                Summary = $"Checking if anyone on the device has package: {PackageFullName}, matching version: {match}",
+            };
         }
+
+        /// <summary>Whether this package, installed as a rollback, really replaced the version being rolled back.</summary>
+        public PackageExecDetectionResult IsRollbackDetected() => Detect(MSIxVersionMatch.Exact);
+
+        /// <summary>With "defer if in use" on, an install can finish with users still on the old version until they close the app.</summary>
+        public bool IsWaitingForAppToClose() =>
+            IsDeferInUse && !IsForceThisVersion && !string.IsNullOrWhiteSpace(PackageFullName)
+            && MSIxTools.IsMSIxOnDevice(PackageFullName, MSIxVersionMatch.SameOrNewer);
+
+        private PackageExecDetectionResult Detect(MSIxVersionMatch match) => new()
+        {
+            Result = MSIxTools.IsMSIxInstalled(PackageFullName, match),
+            Summary = $"Checking for package: {PackageFullName}, matching version: {match}",
+        };
     }
 }

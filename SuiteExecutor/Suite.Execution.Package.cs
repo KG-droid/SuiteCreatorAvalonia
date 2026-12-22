@@ -152,6 +152,10 @@ namespace SuiteExecutor
         // skipped. Any failure here is swallowed — the retry should proceed regardless.
         private void TryUninstallFailedPackage(PackageBase package)
         {
+            // Windows undoes a failed MSIX install itself, so a retry is safe as it is. Uninstalling would also take
+            // away the version being upgraded, along with every user's app data.
+            if (package is MSIxExec) return;
+
             try
             {
                 _log.WriteLog($"Attempting to uninstall {package.Name} before retrying deployment, since it failed", "Execution", Log.Severity.Info);
@@ -159,9 +163,6 @@ namespace SuiteExecutor
                 {
                     case MSIExec msi:
                         msi.ExecuteUninstall();
-                        break;
-                    case MSIxExec msix:
-                        msix.ExecuteUninstall();
                         break;
                     case OtherExec other:
                         other.ExecuteUninstall();
@@ -218,6 +219,12 @@ namespace SuiteExecutor
             if (isDetected == expectedDetected)
             {
                 _log.WriteLog($"Post-execution detection verified for {package.Name}: {(expectedDetected ? "detected" : "not detected")} as expected", "Execution", Log.Severity.Info);
+                return;
+            }
+
+            if (_action == SuiteAction.Deployment && package is MSIxExec deferred && deferred.IsWaitingForAppToClose())
+            {
+                _log.WriteLog($"{package.Name} is on the device, but is in use, so it will be updated once it's closed", "Execution", Log.Severity.Info);
                 return;
             }
 

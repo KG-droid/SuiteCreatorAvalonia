@@ -66,7 +66,7 @@ namespace SuiteCreatorAvalonia.Models.Package
             {
                 return "An MSIx File is required.";
             }
-            if (Dependents != null)
+            if (HasDependents && Dependents != null)
             {
                 foreach (string dependent in Dependents)
                 {

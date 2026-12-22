@@ -210,7 +210,7 @@ namespace SuiteCreatorAvalonia.Services
                             IsForceThisVersion = msixPkg.IsForceThisVersion,
                             IsDeferInUse = msixPkg.IsDeferInUse,
                             HasDependents = msixPkg.HasDependents,
-                            Dependents = msixPkg.Dependents != null ? new List<string>(msixPkg.Dependents) : null,
+                            Dependents = msixPkg.GetBundledDependents(isRollback: false).Select(d => d.BundledPath).ToList(),
                             RemoveOnSuiteRemoval = msixPkg.RemoveOnSuiteRemoval,
                             EstimatedInstallSeconds = msixPkg.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = msixPkg.EstimatedUninstallSeconds,
@@ -225,7 +225,7 @@ namespace SuiteCreatorAvalonia.Services
                                     IsForceThisVersion = msixPkg.Rollback.IsForceThisVersion,
                                     IsDeferInUse = msixPkg.Rollback.IsDeferInUse,
                                     HasDependents = msixPkg.Rollback.HasDependents,
-                                    Dependents = msixPkg.Rollback.Dependents != null ? new List<string>(msixPkg.Rollback.Dependents) : null,
+                                    Dependents = (msixPkg.Rollback as MSIxPkg)?.GetBundledDependents(isRollback: true).Select(d => d.BundledPath).ToList(),
                                     EstimatedInstallSeconds = msixPkg.Rollback.EstimatedInstallSeconds,
                                     EstimatedUninstallSeconds = msixPkg.Rollback.EstimatedUninstallSeconds
                                 }
@@ -744,6 +744,8 @@ namespace SuiteCreatorAvalonia.Services
                             {
                                 string pkgDir = Path.Combine(tempRoot, "Package", msix.Id.ToString());
                                 CopyPackageFileWithProgress(msix.MSIxPath, pkgDir);
+                                foreach ((string source, string bundledPath) in msix.GetBundledDependents(isRollback: false))
+                                    CopyPackageFileWithProgress(source, Path.GetDirectoryName(Path.Combine(pkgDir, bundledPath))!);
                             }
                             else
                             {
@@ -755,6 +757,8 @@ namespace SuiteCreatorAvalonia.Services
                                     throw new FileNotFoundException($"Rollback MSIx file for package '{msix.Name}' not found at path '{msixRollbackPkg.MSIxPath}'");
                                 string rollbackDir = Path.Combine(tempRoot, "Package", msix.Id.ToString(), "Rollback");
                                 CopyPackageFileWithProgress(msixRollbackPkg.MSIxPath, rollbackDir);
+                                foreach ((string source, string bundledPath) in msixRollbackPkg.GetBundledDependents(isRollback: true))
+                                    CopyPackageFileWithProgress(source, Path.GetDirectoryName(Path.Combine(tempRoot, "Package", msix.Id.ToString(), bundledPath))!);
                             }
                             break;
                     }
@@ -1487,13 +1491,13 @@ namespace SuiteCreatorAvalonia.Services
             return null;
         }
 
-        // Only MSI and Other packages can actually execute a Rollback (see Suite.Execution.Package.cs
-        // ExecutePackageRollback - MSIx packages are always skipped there, even if a Rollback is configured on one).
-        private static bool PackageHasRollbackConfigured(PackageBase pkg)
+        // Whether a Rollback run puts back an earlier version of this package (see Suite.Execution.Package.cs ExecutePackageRollback).
+        internal static bool PackageHasRollbackConfigured(PackageBase pkg)
         {
             return pkg switch
             {
                 MSIPkg msi => msi.Rollback != null,
+                MSIxPkg msix => !string.IsNullOrWhiteSpace(msix.Rollback?.MSIxFile),
                 OtherPkg other => other.RollbackInstallType == OtherInstallType.PowerShell
                     ? !string.IsNullOrWhiteSpace(other.RollbackPowerShellScriptPath)
                     : other.RollbackCommand != null && other.RollbackCommand.Any(c => !string.IsNullOrWhiteSpace(c?.GetValue())),
@@ -1568,6 +1572,10 @@ namespace SuiteCreatorAvalonia.Services
                         break;
                     case MSIxPkg msix when !string.IsNullOrWhiteSpace(msix.MSIxPath) && File.Exists(msix.MSIxPath):
                         total += new FileInfo(msix.MSIxPath).Length;
+                        total += msix.GetBundledDependents(isRollback: false)
+                            .Concat((msix.Rollback as MSIxPkg)?.GetBundledDependents(isRollback: true) ?? [])
+                            .Where(d => File.Exists(d.Source))
+                            .Sum(d => new FileInfo(d.Source).Length);
                         if (msix.Rollback is MSIxPkg msixRollbackPkg && !string.IsNullOrWhiteSpace(msixRollbackPkg.MSIxPath) && File.Exists(msixRollbackPkg.MSIxPath))
                             total += new FileInfo(msixRollbackPkg.MSIxPath).Length;
                         break;

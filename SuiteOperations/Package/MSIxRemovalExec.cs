@@ -42,8 +42,8 @@ namespace SuiteOperations.Package
             if (string.IsNullOrEmpty(PFN))
                 throw new Exception("Neither Package Family Name or Package Full Name was provided");
             PackageExecDetectionResult result = new();
-            result.Summary = $"Checking if MSIx package with PFN: {PFN} is installed for any user.";
-            result.Result = MSIxTools.IsMSIReadyForAnyUser(PFN);
+            result.Summary = $"Checking if MSIx package with PFN: {PFN} is on the device for any user, signed in or not.";
+            result.Result = MSIxTools.IsMSIxOnDevice(PFN, IsSpecificVersionRemoval);
             return result;
         }
     }

@@ -89,14 +89,27 @@
 					TextWrapping="Wrap"
 					Text="Whether any related products in the family will be force closed prior to installation. If the package is in use during attempted installation, and this is not enabled, the installation will be deferred until the package is no longer in use"/>
 
+				<!-- What a rollback does to app data -->
+				<TextBlock
+					Grid.Row="6"
+					Grid.Column="0"
+					Grid.ColumnSpan="5"
+					FontSize="11"
+					FontStyle="Italic"
+					TextWrapping="Wrap"
+					IsVisible="{Binding IsRollbackSection}"
+					Text="The new version is removed for all users before this one is installed. This also removes the app's data, so use events in your suite if you need to keep it."/>
+
 				<!-- Force Version -->
 				<TextBlock
 					Grid.Row="6"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="0"
 					VerticalAlignment="Center"
 					Text="Force this version:"/>
 				<ToggleSwitch
 					Grid.Row="6"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="2"
 					IsChecked="{Binding IsForceThisVersion}"
 					VerticalAlignment="Center"
@@ -104,19 +117,22 @@
 					OnContent=" "/>
 				<TextBlock
 					Grid.Row="6"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="4"
 					FontSize="11"
 					FontStyle="Italic"
-					Text="Whether this verison should replace any version, even newer ones"/>
+					Text="Whether this version should replace any version, even newer ones"/>
 
 				<!-- Defer when in use -->
 				<TextBlock
 					Grid.Row="7"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="0"
 					VerticalAlignment="Center"
 					Text="Defer if in use:"/>
 				<ToggleSwitch
 					Grid.Row="7"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="2"
 					IsChecked="{Binding DeferInUse}"
 					VerticalAlignment="Center"
@@ -124,6 +140,7 @@
 					OnContent=" "/>
 				<TextBlock
 					Grid.Row="7"
+					IsVisible="{Binding !IsRollbackSection}"
 					Grid.Column="4"
 					FontSize="11"
 					FontStyle="Italic"
