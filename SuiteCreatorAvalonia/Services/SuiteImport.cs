@@ -676,8 +676,8 @@ namespace SuiteCreatorAvalonia.Services
             return null;
         }
 
-        // OtherExec/OtherRemovalExec only serialize the PowerShell script's file name (see SuiteBuilder),
-        // since the script itself is deployed at the root of the package's own extracted folder.
+        // OtherExec/OtherRemovalExec only serialize the PowerShell script's path within the package (see
+        // SuiteBuilder), since the script itself is deployed in the package's own extracted folder.
         private static string? ResolvePackageFilePath(string? fileName, string baseDir)
         {
             return string.IsNullOrWhiteSpace(fileName) ? null : Path.Combine(baseDir, fileName);

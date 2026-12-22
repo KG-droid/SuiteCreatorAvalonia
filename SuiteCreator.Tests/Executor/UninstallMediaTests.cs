@@ -177,6 +177,7 @@ public sealed class UninstallMediaTests : IDisposable
         FileVar uninstaller = new(new FileSystemNode(@"C:\Source\uninstall.cmd"));
         FileVar argument = new(new FileSystemNode(@"C:\Source\second.cmd"));
         LiteralText quote = new("\"");
+        _package.Files = [new FileSystemNode("PackageRoot", [uninstaller.Node, new FileSystemNode("tools", [argument.Node])])];
         _package.RemovalType = OtherRemovalType.CMD;
         _package.Removal = new OtherCMDRemoval
         {
@@ -195,14 +196,14 @@ public sealed class UninstallMediaTests : IDisposable
         _project.RuleSets.Add(detection);
         _package.DetectionRuleSetId = detection.Id;
         AddSuiteFile($@"Package\{_package.Id}\uninstall.cmd", "@echo %1> \"%~dp0first.txt\"");
-        AddSuiteFile($@"Package\{_package.Id}\second.cmd", "@echo %1> \"%~dp0second.txt\"");
+        AddSuiteFile($@"Package\{_package.Id}\tools\second.cmd", "@echo %1> \"%~dp0second.txt\"");
 
         OtherExec loaded = Assert.IsType<OtherExec>(Assert.Single(DeployThenLoadUninstall().Packages));
         loaded.ExecuteUninstall();
 
         Assert.StartsWith(_mediaDir, loaded.SourceDir);
         Assert.Equal("/silent", File.ReadAllText(Path.Combine(loaded.SourceDir!, "first.txt")).Trim());
-        Assert.Equal("/quiet", File.ReadAllText(Path.Combine(loaded.SourceDir!, "second.txt")).Trim());
+        Assert.Equal("/quiet", File.ReadAllText(Path.Combine(loaded.SourceDir!, "tools", "second.txt")).Trim());
     });
 
     public void Dispose()

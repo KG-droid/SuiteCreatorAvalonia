@@ -262,7 +262,7 @@ namespace SuiteCreatorAvalonia.Services
                             DetectionRuleSetId = otherPkg.DetectionRuleSetId,
                             RollbackDetectionRuleSetId = otherPkg.RollbackDetectionRuleSetId,
                             RemovalType = otherPkg.RemovalType,
-                            Removal = ResolveRemovalFileVars(otherPkg.Removal),
+                            Removal = ResolveRemovalFileVars(otherPkg.Removal, otherPkg.Files),
                             Context = otherPkg.Context,
                             SecureParams = otherPkg.SecureParams,
                             LegacyLongFilePath = otherPkg.LegacyLongFilePath,
@@ -271,15 +271,15 @@ namespace SuiteCreatorAvalonia.Services
                             CustomExitCodes = otherPkg.CustomExitCodes,
                             ExitCodes = otherPkg.ExitCodes?.Select(e => e.Clone()).ToList(),
                             InstallType = otherPkg.InstallType,
-                            PowerShellScriptPath = string.IsNullOrWhiteSpace(otherPkg.PowerShellScriptPath) ? null : Path.GetFileName(otherPkg.PowerShellScriptPath),
+                            PowerShellScriptPath = FileNodePath.GetBundledPath(otherPkg.PowerShellScriptPath, otherPkg.Files),
                             PowerShellScriptArgs = otherPkg.PowerShellScriptArgs,
                             RollbackInstallType = otherPkg.RollbackInstallType,
-                            RollbackPowerShellScriptPath = string.IsNullOrWhiteSpace(otherPkg.RollbackPowerShellScriptPath) ? null : Path.GetFileName(otherPkg.RollbackPowerShellScriptPath),
+                            RollbackPowerShellScriptPath = FileNodePath.GetBundledPath(otherPkg.RollbackPowerShellScriptPath, otherPkg.Files),
                             RollbackPowerShellScriptArgs = otherPkg.RollbackPowerShellScriptArgs,
-                            RemovePowerShellScriptPath = string.IsNullOrWhiteSpace(otherPkg.RemovePowerShellScriptPath) ? null : Path.GetFileName(otherPkg.RemovePowerShellScriptPath),
+                            RemovePowerShellScriptPath = FileNodePath.GetBundledPath(otherPkg.RemovePowerShellScriptPath, otherPkg.Files),
                             RemovePowerShellScriptArgs = otherPkg.RemovePowerShellScriptArgs,
-                            InstallCommand = otherPkg.InstallCommand?.Select(c => c is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : c.Clone()).ToList(),
-                            RollbackCommand = otherPkg.RollbackCommand?.Select(c => c is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : c.Clone()).ToList(),
+                            InstallCommand = otherPkg.InstallCommand?.Select(c => c is FileVar fv ? new RelativeFileVar(FileNodePath.GetBundledPath(fv.Node.FullPath, otherPkg.Files)) : c.Clone()).ToList(),
+                            RollbackCommand = otherPkg.RollbackCommand?.Select(c => c is FileVar fv ? new RelativeFileVar(FileNodePath.GetBundledPath(fv.Node.FullPath, otherPkg.Files)) : c.Clone()).ToList(),
                             RemoveOnSuiteRemoval = otherPkg.RemoveOnSuiteRemoval,
                             EstimatedInstallSeconds = otherPkg.EstimatedInstallSeconds,
                             EstimatedUninstallSeconds = otherPkg.EstimatedUninstallSeconds
@@ -293,7 +293,7 @@ namespace SuiteCreatorAvalonia.Services
                             RequirementRuleSetId = otherRemPkg.RequirementRuleSetId,
                             DetectionRuleSetId = otherRemPkg.DetectionRuleSetId,
                             RemovalType = otherRemPkg.RemovalType,
-                            Removal = ResolveRemovalFileVars(otherRemPkg.Removal),
+                            Removal = ResolveRemovalFileVars(otherRemPkg.Removal, otherRemPkg.Files),
                             Context = otherRemPkg.Context,
                             SecureParams = otherRemPkg.SecureParams,
                             LegacyLongFilePath = otherRemPkg.LegacyLongFilePath,
@@ -301,7 +301,7 @@ namespace SuiteCreatorAvalonia.Services
                             RestartCountdown = otherRemPkg.RestartCountdown,
                             CustomExitCodes = otherRemPkg.CustomExitCodes,
                             ExitCodes = otherRemPkg.ExitCodes?.Select(e => e.Clone()).ToList(),
-                            PowerShellScriptPath = string.IsNullOrWhiteSpace(otherRemPkg.PowerShellScriptPath) ? null : Path.GetFileName(otherRemPkg.PowerShellScriptPath),
+                            PowerShellScriptPath = FileNodePath.GetBundledPath(otherRemPkg.PowerShellScriptPath, otherRemPkg.Files),
                             PowerShellScriptArgs = otherRemPkg.PowerShellScriptArgs,
                             EstimatedUninstallSeconds = otherRemPkg.EstimatedUninstallSeconds
                         });
@@ -370,7 +370,7 @@ namespace SuiteCreatorAvalonia.Services
             suiteExecConfig.ExecutableEvents = suiteCoreManager.GetExecutableEvents().Select(exe => new SuiteOperations.Events.ExecutableExecEvent(log)
             {
                 Id = exe.Id,
-                Command = exe.Command?.Select(c => c is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : c).ToList(),
+                Command = exe.Command?.Select(c => c is FileVar fv ? new RelativeFileVar(FileNodePath.GetBundledPath(fv.Node.FullPath, exe.TreeNodes)) : c).ToList(),
                 WorkingDIR = exe.WorkingDIR?.Select(w => w is FileVar fv ? new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : w).ToList(),
                 ContinueOnError = exe.ContinueOnError,
                 ContinueOnNotFound = exe.ContinueOnNotFound,
@@ -1649,14 +1649,14 @@ namespace SuiteCreatorAvalonia.Services
         // UI-only VariableText backed by FileSystemNode). SuiteExecutor never references the Avalonia
         // project FileVar lives in, so it must be rebased onto a RelativeFileVar before it reaches the
         // exec config - same conversion already applied to InstallCommand/RollbackCommand above.
-        private static OtherRemovalObject? ResolveRemovalFileVars(OtherRemovalObject? removal)
+        private static OtherRemovalObject? ResolveRemovalFileVars(OtherRemovalObject? removal, IEnumerable<FileSystemNode>? packageFiles)
         {
             OtherRemovalObject? cloned = removal?.Clone();
             if (cloned is OtherCMDRemoval cmdRemoval && cmdRemoval.RemoveCommands != null)
             {
                 cmdRemoval.RemoveCommands = cmdRemoval.RemoveCommands
                     .Select(cmdList => cmdList
-                        .Select(cmd => cmd is FileVar fv ? (VariableText)new RelativeFileVar(Path.GetFileName(fv.Node.FullPath)) : cmd)
+                        .Select(cmd => cmd is FileVar fv ? (VariableText)new RelativeFileVar(FileNodePath.GetBundledPath(fv.Node.FullPath, packageFiles)) : cmd)
                         .ToList())
                     .ToList();
             }

@@ -1,7 +1,7 @@
 using SuiteCreatorAvalonia.Models.Common.TreeNodes;
+using SuiteCreatorAvalonia.Tools;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 namespace SuiteCreatorAvalonia.Models.Package
@@ -28,20 +28,7 @@ namespace SuiteCreatorAvalonia.Models.Package
         /// <summary>The path of a file or folder relative to the package's folder on the target device, or null if it isn't in this package.</summary>
         public string? GetRelativePath(FileSystemNode node)
         {
-            return FindRelativePath(Files, node);
-        }
-
-        private static string? FindRelativePath(IEnumerable<FileSystemNode> nodes, FileSystemNode target)
-        {
-            foreach (FileSystemNode node in nodes)
-            {
-                string name = node.Name ?? string.Empty;
-                if (ReferenceEquals(node, target)) return name;
-                if (node.SubNodes == null) continue;
-                string? subPath = FindRelativePath(node.SubNodes, target);
-                if (subPath != null) return Path.Combine(name, subPath);
-            }
-            return null;
+            return FileNodePath.Find(Files, n => ReferenceEquals(n, node));
         }
     }
 }
