@@ -1,5 +1,6 @@
 using AvaloniaEdit.Document;
 using SuiteCreator.Tests.Helpers;
+using SuiteCreator.Tests.UserPopup;
 using SuiteCreatorAvalonia.Enums;
 using SuiteCreatorAvalonia.Models.Common;
 using SuiteCreatorAvalonia.Models.Package;
@@ -14,8 +15,12 @@ namespace SuiteCreator.Tests.Executor;
 /// suite's own cache folder has gone by then. These build a config, lay out the extracted suite folder as the
 /// builder does, create the media, delete the suite folder and then load the media as an uninstall would.
 /// </summary>
+// Suite loads script text on Avalonia's UI thread and changes the process's current directory, so these run on
+// the headless app's dispatcher, in the collection that never runs alongside other tests.
+[Collection("Popup UI")]
 public sealed class UninstallMediaTests : IDisposable
 {
+    private readonly PopupSessionFixture _fixture;
     private readonly TempDir _dir = new();
     private readonly string _originalDirectory = Directory.GetCurrentDirectory();
     private readonly string _suiteDir;
@@ -23,14 +28,17 @@ public sealed class UninstallMediaTests : IDisposable
     private readonly SuiteProjectConfig _project = new();
     private readonly OtherPkg _package = new() { Name = "Other", InstallCommand = [new LiteralText("setup.exe")] };
 
-    public UninstallMediaTests()
+    public UninstallMediaTests(PopupSessionFixture fixture)
     {
+        _fixture = fixture;
         _suiteDir = Path.Combine(_dir.Path, "Suite");
         _mediaDir = Path.Combine(_dir.Path, "Media");
         Directory.CreateDirectory(_suiteDir);
         _project.BuildSettings.LogDir = Path.Combine(_dir.Path, "Logs");
         _project.Packages.Add(_package);
     }
+
+    private Task OnUiThread(Action body) => _fixture.Session.Dispatch(body, CancellationToken.None);
 
     private PowerShell AddScript(string name, Sequence sequence, string? text = null)
     {
@@ -62,7 +70,7 @@ public sealed class UninstallMediaTests : IDisposable
     }
 
     [Fact]
-    public void A_script_scheduled_for_uninstall_keeps_its_script_file_supporting_files_and_linked_package()
+    public Task A_script_scheduled_for_uninstall_keeps_its_script_file_supporting_files_and_linked_package() => OnUiThread(() =>
     {
         PowerShell script = AddScript("Clean up", Sequence.DuringRemoveBeforeStage);
         script.LinkedPackageId = _package.Id;
@@ -76,20 +84,20 @@ public sealed class UninstallMediaTests : IDisposable
         Assert.Equal("script", File.ReadAllText(loaded.ScriptPath!));
         Assert.Equal("data", File.ReadAllText(Path.Combine(loaded.SupportFilesDir!, "sub", "data.txt")));
         Assert.Equal("config", File.ReadAllText(Path.Combine(loaded.LinkedPackageDir!, "conf", "app.txt")));
-    }
+    });
 
     [Fact]
-    public void Files_of_a_script_that_only_runs_during_install_are_not_kept()
+    public Task Files_of_a_script_that_only_runs_during_install_are_not_kept() => OnUiThread(() =>
     {
         PowerShell script = AddScript("Install only", Sequence.DuringInstallBeforeStage);
         AddSuiteFile($@"PowerShell\{script.Id}\install.ps1", "script");
 
         Assert.Empty(DeployThenLoadUninstall());
         Assert.False(Directory.Exists(Path.Combine(_mediaDir, "PowerShell")));
-    }
+    });
 
     [Fact]
-    public void Files_left_by_a_previous_version_of_the_suite_are_cleared()
+    public Task Files_left_by_a_previous_version_of_the_suite_are_cleared() => OnUiThread(() =>
     {
         PowerShell nowTyped = AddScript("Now typed", Sequence.DuringRemoveBeforeStage, text: "Write-Output 'typed'");
         PowerShell renamed = AddScript("Renamed", Sequence.DuringRemoveBeforeStage);
@@ -101,10 +109,10 @@ public sealed class UninstallMediaTests : IDisposable
 
         Assert.True(string.IsNullOrEmpty(loaded.Single(e => e.Id == nowTyped.Id).ScriptPath));
         Assert.Equal("new.ps1", Path.GetFileName(loaded.Single(e => e.Id == renamed.Id).ScriptPath));
-    }
+    });
 
     [AdminFact]
-    public void A_linked_script_file_runs_from_the_uninstall_media()
+    public Task A_linked_script_file_runs_from_the_uninstall_media() => OnUiThread(() =>
     {
         PowerShell script = AddScript("Clean up", Sequence.DuringRemoveBeforeStage);
         script.LinkedPackageId = _package.Id;
@@ -116,7 +124,7 @@ public sealed class UninstallMediaTests : IDisposable
         loaded.ExecuteEvent();
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(loaded.LinkedPackageDir!, "app.txt")).Trim());
-    }
+    });
 
     public void Dispose()
     {
