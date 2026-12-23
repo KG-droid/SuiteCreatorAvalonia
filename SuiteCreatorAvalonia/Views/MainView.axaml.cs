@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -63,12 +64,13 @@ public partial class MainView : UserControl
         }
     }
 
-    // Rebuilt on every open so the recent list is always current
-    private void OpenMenuOpening(object? sender, System.EventArgs e)
+    // Built in full before showing: items added from the flyout's Opening event are never laid out,
+    // which leaves the menu open but zero-sized
+    private void ShowOpenMenu(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyout flyout || DataContext is not MainViewModel vm) return;
+        if (sender is not Button button || DataContext is not MainViewModel vm) return;
 
-        flyout.Items.Clear();
+        MenuFlyout flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         flyout.Items.Add(new MenuItem { Header = "Open...", Command = vm.OpenProjectCommand });
         flyout.Items.Add(new Separator());
 
@@ -76,7 +78,6 @@ public partial class MainView : UserControl
         if (recent.Count == 0)
         {
             flyout.Items.Add(new MenuItem { Header = "No recent projects", IsEnabled = false });
-            return;
         }
 
         foreach (string path in recent)
@@ -88,10 +89,15 @@ public partial class MainView : UserControl
             flyout.Items.Add(item);
         }
 
-        flyout.Items.Add(new Separator());
-        MenuItem clear = new MenuItem { Header = "Clear recent projects" };
-        clear.Click += (_, _) => RecentProjects.Clear();
-        flyout.Items.Add(clear);
+        if (recent.Count > 0)
+        {
+            flyout.Items.Add(new Separator());
+            MenuItem clear = new MenuItem { Header = "Clear recent projects" };
+            clear.Click += (_, _) => RecentProjects.Clear();
+            flyout.Items.Add(clear);
+        }
+
+        flyout.ShowAt(button);
     }
 
     private void ToggleSplitPane(object? sender, PointerEventArgs e)
