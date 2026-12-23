@@ -4,8 +4,11 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SuiteCreatorAvalonia.Services;
 using SuiteCreatorAvalonia.ViewModels;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 namespace SuiteCreatorAvalonia.Views;
 
 public partial class MainView : UserControl
@@ -58,6 +61,37 @@ public partial class MainView : UserControl
             _subscribedWindow.Closing -= OnWindowClosing;
             _subscribedWindow.Close();
         }
+    }
+
+    // Rebuilt on every open so the recent list is always current
+    private void OpenMenuOpening(object? sender, System.EventArgs e)
+    {
+        if (sender is not MenuFlyout flyout || DataContext is not MainViewModel vm) return;
+
+        flyout.Items.Clear();
+        flyout.Items.Add(new MenuItem { Header = "Open...", Command = vm.OpenProjectCommand });
+        flyout.Items.Add(new Separator());
+
+        List<string> recent = RecentProjects.Get();
+        if (recent.Count == 0)
+        {
+            flyout.Items.Add(new MenuItem { Header = "No recent projects", IsEnabled = false });
+            return;
+        }
+
+        foreach (string path in recent)
+        {
+            // A TextBlock header stops underscores in file names being read as access keys
+            MenuItem item = new MenuItem { Header = new TextBlock { Text = Path.GetFileName(path) } };
+            ToolTip.SetTip(item, path);
+            item.Click += async (_, _) => await vm.OpenRecentProjectAsync(path);
+            flyout.Items.Add(item);
+        }
+
+        flyout.Items.Add(new Separator());
+        MenuItem clear = new MenuItem { Header = "Clear recent projects" };
+        clear.Click += (_, _) => RecentProjects.Clear();
+        flyout.Items.Add(clear);
     }
 
     private void ToggleSplitPane(object? sender, PointerEventArgs e)

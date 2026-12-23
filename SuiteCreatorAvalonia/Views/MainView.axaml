@@ -45,8 +45,13 @@
 			<Button
 				Classes="WindowBtn"
 				ToolTip.Tip="Open Suite Project"
-				Command="{Binding OpenProjectCommand}"
-				Tag="FolderOpen"/>
+				Tag="FolderOpen">
+				<Button.Flyout>
+					<MenuFlyout
+						Placement="BottomEdgeAlignedLeft"
+						Opening="OpenMenuOpening"/>
+				</Button.Flyout>
+			</Button>
 			<Button
 				Classes="WindowBtn"
 				ToolTip.Tip="Save"

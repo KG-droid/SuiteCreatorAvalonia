@@ -438,6 +438,7 @@ namespace SuiteCreatorAvalonia.ViewModels
                 else
                 {
                     await _suiteCoreManager.SaveAsync();
+                    RecentProjects.Add(savePath);
                 }
             }
             catch (Exception ex)
@@ -456,6 +457,7 @@ namespace SuiteCreatorAvalonia.ViewModels
                 {
                     ResetBuildPanel();
                     await _suiteCoreManager.SaveAsync(savePath);
+                    RecentProjects.Add(savePath);
                     UpdateSuiteTitle();
                 }
                 catch (Exception ex)
@@ -471,15 +473,36 @@ namespace SuiteCreatorAvalonia.ViewModels
             IEnumerable<string>? results = await this.OpenFileDialogAsync(new FilePickerOpenOptions() { AllowMultiple = false, Title = "Select a Project file", FileTypeFilter = SysIOPickerTypes.SuiteProject });
             if (results != null && results.Count() > 0)
             {
-                try
-                {
-                    ResetBuildPanel();
-                    await _suiteCoreManager.LoadAsync(results.First());
-                }
-                catch (Exception ex)
-                {
-                    await ShowErrorPop($"Failed to open {Path.GetFileName(results.First())}", ex.Message);
-                }
+                await OpenProjectFileAsync(results.First());
+            }
+        }
+
+        public async Task OpenRecentProjectAsync(string path)
+        {
+            if (!File.Exists(path))
+            {
+                RecentProjects.Remove(path);
+                await ShowErrorPop($"Failed to open {Path.GetFileName(path)}", $"The file could not be found, so it has been removed from the recent list:\n{path}");
+                return;
+            }
+            if (!await ConfirmDiscardChangesAsync("open another project"))
+                return;
+            await OpenProjectFileAsync(path);
+        }
+
+        private async Task OpenProjectFileAsync(string path)
+        {
+            try
+            {
+                ResetBuildPanel();
+                await _suiteCoreManager.LoadAsync(path);
+                // LoadAsync reports a bad file through LoadFailed rather than throwing
+                if (string.Equals(_suiteCoreManager.GetSavePath(), path, StringComparison.OrdinalIgnoreCase))
+                    RecentProjects.Add(path);
+            }
+            catch (Exception ex)
+            {
+                await ShowErrorPop($"Failed to open {Path.GetFileName(path)}", ex.Message);
             }
         }
 
@@ -584,40 +607,32 @@ namespace SuiteCreatorAvalonia.ViewModels
         [RelayCommand]
         public async Task NewProject()
         {
-            // If there are unsaved changes, confirm with the user before clearing
-            if (HasUnsavedChanges)
-            {
-                var dialogVm = new DialogHostViewModel(
-                    "Unsaved Changes",
-                    "You have unsaved changes. Do you want to discard them and start a new project?",
-                    DialogHostViewModel.MsgTypes.Warning,
-                    DialogHostViewModel.PopupTypes.Question,
-                    "Discard",
-                    "Keep",
-                    false,
-                    null,
-                    null
-                );
-
-                var result = await this.ShowDialogAsync(dialogVm);
-
-                if (result is string strResult)
-                {
-                    if (strResult != "Discard")
-                    {
-                        // User chose to keep changes or cancelled
-                        return;
-                    }
-                }
-                else
-                {
-                    // If no explicit discard result, do not proceed
-                    return;
-                }
-            }
+            if (!await ConfirmDiscardChangesAsync("start a new project"))
+                return;
 
             _suiteCoreManager.SetDefaultConfig();
             ResetBuildPanel();
+        }
+
+        /// <summary>Returns true if there is nothing unsaved, or the user chose to discard it.</summary>
+        private async Task<bool> ConfirmDiscardChangesAsync(string action)
+        {
+            if (!HasUnsavedChanges)
+                return true;
+
+            var dialogVm = new DialogHostViewModel(
+                "Unsaved Changes",
+                $"You have unsaved changes. Do you want to discard them and {action}?",
+                DialogHostViewModel.MsgTypes.Warning,
+                DialogHostViewModel.PopupTypes.Question,
+                "Discard",
+                "Keep",
+                false,
+                null,
+                null
+            );
+
+            return await this.ShowDialogAsync(dialogVm) is string result && result == "Discard";
         }
 
         private void UpdateSuiteTitle()
@@ -679,15 +694,7 @@ namespace SuiteCreatorAvalonia.ViewModels
         {
             if (!string.IsNullOrWhiteSpace(PendingOpenFilePath) && File.Exists(PendingOpenFilePath))
             {
-                try
-                {
-                    ResetBuildPanel();
-                    await _suiteCoreManager.LoadAsync(PendingOpenFilePath);
-                }
-                catch (Exception ex)
-                {
-                    await ShowErrorPop($"Failed to open {Path.GetFileName(PendingOpenFilePath)}", ex.Message);
-                }
+                await OpenProjectFileAsync(PendingOpenFilePath);
                 return;
             }
 
