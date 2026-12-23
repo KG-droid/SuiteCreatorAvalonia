@@ -17,7 +17,7 @@ Instead of hand-rolling a wrapper script per app, you build the suite visually: 
 - **Registry** — create registry keys and values, with control over whether they're removed on uninstall.
 - **Environment** — set environment variables (e.g. extend `PATH`) with install/uninstall scope.
 - **Executables** — run extra setup utilities or commands the built-in event types don't cover.
-- **PS Scripts** — run PowerShell scripts for anything else, with supporting files bundled alongside. Link a script to an Other package, or an MSI with its adjacent files included, to run it inside that package's folder, e.g. to amend its files before it installs.
+- **PS Scripts** — run PowerShell scripts for anything else, with supporting files bundled alongside. Link a script to an Other package, or an MSI with its adjacent files included, to run it inside that package's folder, e.g. to amend its files before it installs. When an MSI is rolled back, the script runs in the rollback version's folder instead.
 - **Certificates** — install certificates into a chosen store, with removal on uninstall.
 - **Extensions** — install browser extensions as part of the suite.
 - **Service / Process Closures** — stop services or close running processes before installs run, so files aren't locked.

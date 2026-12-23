@@ -114,6 +114,24 @@ namespace SuiteExecutor
             return singularPackageDir;
         }
 
+        // A rollback installs the old version from the package's Rollback folder, so a linked script works on
+        // those files instead. A rollback that only uninstalls has no such folder.
+        private string GetLinkedPackageDirectory(Guid packageId)
+        {
+            string packageDir = GetResolvedPackageDirectory(packageId);
+            if (_action == SuiteAction.Rollback &&
+                _suiteConfig.Packages.Any(p => p.Id == packageId && p is MSIExec { Rollback: not null }))
+            {
+                string rollbackDir = Path.Combine(packageDir, "Rollback");
+                if (Directory.Exists(rollbackDir))
+                {
+                    return rollbackDir;
+                }
+            }
+
+            return packageDir;
+        }
+
         private void ResolveMSIExecPaths(MSIExec msi, string packageDir)
         {
             if (!Directory.Exists(packageDir))
@@ -359,7 +377,7 @@ namespace SuiteExecutor
 
                     if (ps.LinkedPackageId is Guid linkedPackageId)
                     {
-                        string linkedPackageDir = GetResolvedPackageDirectory(linkedPackageId);
+                        string linkedPackageDir = GetLinkedPackageDirectory(linkedPackageId);
                         if (Directory.Exists(linkedPackageDir))
                         {
                             ps.LinkedPackageDir = linkedPackageDir;

@@ -7,6 +7,8 @@ using SuiteCreatorAvalonia.Services;
 using SuiteExecutor;
 using SuiteOperations;
 using SuiteOperations.Package;
+using PowerShell = SuiteCreatorAvalonia.Models.Events.PowerShell;
+using SuiteAction = SuiteExecutor.SuiteAction;
 
 namespace SuiteCreator.Tests.Executor;
 
@@ -113,6 +115,22 @@ public sealed class MsiFileTests : IDisposable
 
         Assert.Equal(Bundled("app.msi"), loaded.MSIFile);
         Assert.Equal(Bundled("app.mst"), loaded.TransformsFile);
+    });
+
+    [Theory]
+    [InlineData(SuiteAction.Deployment, false)]
+    [InlineData(SuiteAction.Rollback, true)]
+    public Task A_linked_script_runs_in_the_folder_of_the_version_being_installed(SuiteAction action, bool usesRollbackFolder) => OnUiThread(() =>
+    {
+        AddRollback();
+        _project.PowerShellEvents.Add(new PowerShell { ScriptName = "Amend config", LinkedPackageId = _package.Id });
+        SuitePipeline.BuildToJson(_project, _dir.Path);
+        AddBundledFiles();
+
+        Suite suite = new(Path.Combine(_dir.Path, "SuiteConfig.scfg")) { Action = action };
+        suite.ResolveExtractedPaths();
+
+        Assert.Equal(usesRollbackFolder ? Bundled("Rollback") : Bundled(), Assert.Single(suite.Config.PowerShellEvents).LinkedPackageDir);
     });
 
     [Fact]
