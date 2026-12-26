@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: chill
+  in_progress_fortune: false
+  poem: false
+
+  path_instructions:
+    - path: "SuiteExecutor/**"
+      instructions: >-
+        SuiteExecutor is published with Native AOT. Flag reflection-based code, in
+        particular JsonSerializer.Serialize/Deserialize without a source-generated
+        JsonSerializerContext.
+    - path: "SuiteCreatorModels/**"
+      instructions: >-
+        A change to a model property usually needs a matching change in
+        SuiteCreatorAvalonia/Services/SuiteBuilder.cs and SuiteImport.cs, and in the
+        round-trip tests in SuiteCreator.Tests.
+    - path: "SuiteCreatorAvalonia/Services/SuiteBuilder.cs"
+      instructions: >-
+        The built suite config must never contain the build machine's paths. Files are
+        bundled into the suite's zip and SuiteExecutor/Suite.PathResolution.cs resolves
+        them at run time, so path fields such as FontPath, InfPath, FilePath,
+        RegFilePath, ExtPath and ScriptPath must be left unset or relative. Anything
+        needed later (e.g. FontFileName, InfName) must be derived from the real path
+        before it is dropped.
+    - path: "docs/**"
+      instructions: >-
+        Each guide exists as both .md and .html; flag a change to one that is missing
+        from the other. docs/index.html is the website, including its FEATURE_DETAILS
+        pop-up text.
