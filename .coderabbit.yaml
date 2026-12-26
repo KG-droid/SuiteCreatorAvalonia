@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: chill
+  in_progress_fortune: false
+  poem: false
+
+  auto_review:
+    base_branches:
+      - "Next-Release.*"
+
+  path_instructions:
+    # Projects that are AOT-published, and the libraries they reference.
+    - path: "{SuiteExecutor,SuiteUserPopup,SuiteProgressPopup,SuiteSfxStub,SuiteOperations,SuiteCreatorModels,SuiteCreatorControls,Logger,MSITools,MSIxTools,SystemTools,UserTools}/**"
+      instructions: >-
+        This code ends up in executables published with Native AOT. Flag reflection-based
+        code, in particular JsonSerializer.Serialize/Deserialize without a
+        source-generated JsonSerializerContext.
+    - path: "{SuiteExecutor,SuiteOperations}/**"
+      instructions: >-
+        Removal must undo only what was added: remove registry values, not whole keys.
+        Deleting something because it is now empty must be deferred until the whole
+        suite's removal has finished.
+    - path: "SuiteCreatorModels/**"
+      instructions: >-
+        A change to a model property usually needs a matching change in
+        SuiteCreatorAvalonia/Services/SuiteBuilder.cs and SuiteImport.cs, and in the
+        round-trip tests in SuiteCreator.Tests. Admin or app-level values that are baked
+        into a build belong directly on SuiteExecConfig
+        (SuiteOperations/SuiteExecConfig.cs), never on a shared model such as Popup.
+    - path: "SuiteCreatorAvalonia/Services/SuiteBuilder.cs"
+      instructions: >-
+        The built suite config must never contain the build machine's paths. Files are
+        bundled into the suite's zip and SuiteExecutor/Suite.PathResolution.cs resolves
+        them at run time, so path fields such as FontPath, InfPath, FilePath,
+        RegFilePath, ExtPath and ScriptPath must be left unset or relative. Anything
+        needed later (e.g. FontFileName, InfName) must be derived from the real path
+        before it is dropped.
+    - path: "SuiteCreatorAvalonia/Services/SuiteImport.cs"
+      instructions: >-
+        A value calculated at build time (e.g. Cert.Thumbprint on Add) must not be copied
+        back into project data unconditionally. Check for each action whether the field
+        is real user input.
+    - path: "docs/**"
+      instructions: >-
+        Each guide exists as both .md and .html; flag a change to one that is missing
+        from the other. docs/index.html is the website, including its FEATURE_DETAILS
+        pop-up text.
